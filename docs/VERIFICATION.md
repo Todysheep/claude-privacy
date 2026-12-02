@@ -2,6 +2,14 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.1.22：Claude 1.261127.19 兼容性记录
+
+对本地 `Claude_1.261127.19_apks.apk`（`com.anthropic.claude`，versionCode `26112719`）调用当前 Hook 编译输出中的 `findPrivacyTargets`，四个 wire 目标、新设备报告配置、三个 Play Integrity SDK 入口和五个 token 载体均唯一定位。原始 DEX 复核序列化单例、descriptor、编码接口、CCT 上下文、报告配置对象与 Integrity Task 完成签名，满足现有适配契约。
+
+权限声明和 DeviceFacts 的 26 项字段与 26112419 相同。新增统计许可请求头、KYC 响应字段及检查类型的内容和证据见 [APK 审查](APK-1.261127.19.md)。模块发布为 v0.1.22，Hook 逻辑、配置与 Hook versionCode 18 沿用 v0.1.21。
+
+Hook APK 与 WebUI 构建成功，模块 ZIP 的版本、安装脚本、后壳、WebUI 和默认配置均已检查；Hook 保持 versionCode 18，Play Integrity 默认关闭。本次进行 APK 静态检查与改动审查，未运行自动化测试。ADB 未连接设备，LSPosed 注入、设备报告关闭日志、时区读回、前后台出口核验及登录／支付行为待真机验收。
+
 ## v0.1.20：可选 Play Integrity 拦截
 
 实际 DEX 中，三个 SDK 入口各唯一命中，五个应用 token 载体均能按协议字段定位：
