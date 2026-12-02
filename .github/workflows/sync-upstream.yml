@@ -1,0 +1,88 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      updated: ${{ steps.merge.outputs.updated }}
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and attempt merge
+        id: merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/chxcodepro/claude-privacy.git
+          git fetch upstream main
+
+          NEW_COUNT=$(git rev-list --count HEAD..upstream/main)
+          if [ "$NEW_COUNT" -eq 0 ]; then
+            echo "Already up to date with upstream/main."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          UPSTREAM_SHA=$(git rev-parse --short upstream/main)
+          UPSTREAM_FULL=$(git rev-parse upstream/main)
+          COMMITS=$(git log --oneline HEAD..upstream/main)
+
+          if git merge --no-edit upstream/main; then
+            git push origin HEAD:main
+            echo "Merged upstream/main ($UPSTREAM_SHA) cleanly."
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CONFLICTS=$(git diff --name-only --diff-filter=U)
+          CONFLICT_DIFF=$(git diff | head -n 200)
+          git merge --abort || true
+          echo "updated=false" >> "$GITHUB_OUTPUT"
+
+          TITLE="Upstream sync conflict: ${UPSTREAM_SHA}"
+          EXISTING=$(gh issue list \
+            --repo "${{ github.repository }}" \
+            --state open \
+            --search "\"${TITLE}\" in:title" \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -n "$EXISTING" ]; then
+            echo "Open conflict issue #$EXISTING already exists for $UPSTREAM_SHA."
+            exit 0
+          fi
+
+          {
+            printf 'Automatic merge from `%s` (`%s`) hit conflicts and was aborted.\n\n' 'chxcodepro/claude-privacy:main' "$UPSTREAM_FULL"
+            printf '### New upstream commits\n```\n%s\n```\n\n' "$COMMITS"
+            printf '### Conflicting files\n```\n%s\n```\n\n' "$CONFLICTS"
+            printf '### Conflict preview (first 200 lines)\n```diff\n%s\n```\n\n' "$CONFLICT_DIFF"
+            printf '### Resolve locally\n```bash\ngit fetch upstream\ngit merge upstream/main\n# resolve conflicts, then:\ngit commit\ngit push origin main\n```\n'
+          } > "$RUNNER_TEMP/issue_body.md"
+
+          gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "$TITLE" \
+            --body-file "$RUNNER_TEMP/issue_body.md"
+
+  build:
+    needs: sync
+    if: needs.sync.outputs.updated == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build-release.yml

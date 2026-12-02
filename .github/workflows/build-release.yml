@@ -1,0 +1,93 @@
+name: Build & Release Module
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Build WebUI
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @claude-privacy/web build
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Test & Build Hook APK
+        working-directory: hook
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
+
+      - name: Package KernelSU Module ZIP & APK
+        id: pkg
+        run: |
+          VERSION=$(grep '^version=' module/module.prop | cut -d= -f2- | tr -d '\r')
+          BASE_VERSION=${VERSION%-dev}
+          STAGE="artifacts/module-stage"
+          ZIP_NAME="claude-privacy-${VERSION}.zip"
+          APK_NAME="claude-privacy-hook-${VERSION}.apk"
+
+          rm -rf artifacts
+          mkdir -p "$STAGE"
+          cp -r module/. "$STAGE/"
+          cp apps/web/src/default-config.json "$STAGE/default-config.json"
+          cp hook/app/build/outputs/apk/debug/app-debug.apk "$STAGE/hook.apk"
+          cp -r apps/web/dist "$STAGE/webroot"
+
+          (cd "$STAGE" && zip -r "../$ZIP_NAME" .)
+          cp hook/app/build/outputs/apk/debug/app-debug.apk "artifacts/$APK_NAME"
+          rm -rf "$STAGE"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v${BASE_VERSION}-custom.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "zip_path=artifacts/$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_path=artifacts/$APK_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Workflow Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-privacy-${{ steps.pkg.outputs.version }}
+          path: |
+            ${{ steps.pkg.outputs.zip_path }}
+            ${{ steps.pkg.outputs.apk_path }}
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.pkg.outputs.tag }}" \
+            "${{ steps.pkg.outputs.zip_path }}" \
+            "${{ steps.pkg.outputs.apk_path }}" \
+            --title "Claude Privacy ${{ steps.pkg.outputs.version }} (custom.${{ github.run_number }})" \
+            --notes "Automated build from \`${{ github.sha }}\` (synced with upstream)."

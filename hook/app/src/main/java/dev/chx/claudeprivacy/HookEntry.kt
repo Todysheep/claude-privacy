@@ -4,14 +4,20 @@ import android.app.Application
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.AssetManager
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.icu.util.TimeZone as IcuTimeZone
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
+import android.os.LocaleList
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
@@ -77,6 +83,10 @@ class HookEntry : IXposedHookLoadPackage {
     private var startupConfig: JSONObject? = null
 
     override fun handleLoadPackage(lpparam: LoadPackageParam) {
+        if (lpparam.packageName == "android") {
+            hookSystemAppsFilter(lpparam.classLoader)
+            return
+        }
         val target = TargetApp.forPackage(lpparam.packageName) ?: return
         // The PDF renderer runs with an isolated UID and has no network permission or bridge access.
         if (android.os.Process.isIsolated()) return
@@ -89,6 +99,7 @@ class HookEntry : IXposedHookLoadPackage {
                     if (mainProcess) blockAtColdStart(context)
                     val config = JSONObject(bridge(context, "config"))
                     applySpoof(context, lpparam, config, target)
+                    hookVpnProxyBypass(context)
                     startupConfig = config
                     DiagnosticEvents.record("attach_ready")
                 } catch (error: Throwable) {
@@ -178,11 +189,38 @@ class HookEntry : IXposedHookLoadPackage {
         }
     }
 
-    private fun probeClaudeEdge(network: Network, addresses: List<Inet4Address>): ClaudeEdgeExit {
+    private fun isActiveNetworkVpn(context: Context): Boolean = runCatching {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivity.activeNetwork ?: return false
+        connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }.getOrDefault(false)
+
+    private fun hookVpnProxyBypass(context: Context) {
+        ProxySelector.getDefault()?.let { selector ->
+            XposedBridge.hookAllMethods(selector.javaClass, "select", object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (isActiveNetworkVpn(context)) {
+                        param.result = listOf(Proxy.NO_PROXY)
+                    }
+                }
+            })
+        }
+        XposedBridge.hookAllMethods(ConnectivityManager::class.java, "getDefaultProxy", object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                if (isActiveNetworkVpn(context)) {
+                    param.result = null
+                }
+            }
+        })
+    }
+
+    private fun probeClaudeEdge(network: Network, addresses: List<Inet4Address>, isVpn: Boolean): ClaudeEdgeExit {
         val url = "https://$CLAUDE_PRODUCTION_HOST/cdn-cgi/trace"
-        // A system HTTP/SOCKS proxy needs its own restricted firewall path. Never silently bypass it.
-        check(ProxySelector.getDefault()?.select(URI(url)).orEmpty().none { it.type() != Proxy.Type.DIRECT }) {
-            "Claude exit probe requires VPN or direct routing, not a system proxy"
+        // A system HTTP/SOCKS proxy without VPN needs its own restricted firewall path.
+        if (!isVpn) {
+            check(ProxySelector.getDefault()?.select(URI(url)).orEmpty().none { it.type() != Proxy.Type.DIRECT }) {
+                "Claude exit probe requires VPN or direct routing, not a system proxy"
+            }
         }
         val client = OkHttpClient.Builder()
             .socketFactory(network.socketFactory)
@@ -219,7 +257,8 @@ class HookEntry : IXposedHookLoadPackage {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val network = connectivity.activeNetwork ?: throw IllegalStateException("No active network")
         val link = checkNotNull(connectivity.getLinkProperties(network)) { "No active network link" }
-        check(link.httpProxy == null) { "Claude exit probe requires VPN or direct routing, not a system proxy" }
+        val isVpn = connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        check(isVpn || link.httpProxy == null) { "Claude exit probe requires VPN or direct routing, not a system proxy" }
         val iface = checkNotNull(link.interfaceName) { "No network interface" }
         val addresses = network.getAllByName(CLAUDE_PRODUCTION_HOST).filterIsInstance<Inet4Address>().distinct()
         check(addresses.isNotEmpty()) { "Claude API has no IPv4 address on the active network" }
@@ -228,7 +267,7 @@ class HookEntry : IXposedHookLoadPackage {
             check(generation.get() == attempt)
             bridge(context, "probe", addresses.joinToString(",") { checkNotNull(it.hostAddress) })
         }
-        val (ip, country) = probeClaudeEdge(network, addresses)
+        val (ip, country) = probeClaudeEdge(network, addresses, isVpn)
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Probe cancelled")
         check(connectivity.activeNetwork == network) { "Network changed during probe" }
         val zone = IcuTimeZone.getAvailableIDs(IcuTimeZone.SystemTimeZoneType.CANONICAL_LOCATION, country, null)
@@ -401,6 +440,16 @@ class HookEntry : IXposedHookLoadPackage {
             }
             override fun onActivityResumed(activity: Activity) {
                 visible = activity
+                if (activity !is EntryShell) {
+                    audit("activityLocale") {
+                        val targetLang = startupConfig?.takeIf {
+                            it.optJSONObject("spoof")?.optBoolean("language") == true
+                        }?.optString("language", "en-US") ?: return@audit true
+                        val current = activity.resources.configuration.locales.get(0)
+                        Log.i("ClaudePrivacyAudit", "activityLocaleActual=$current target=$targetLang")
+                        current?.toLanguageTag().equals(targetLang, ignoreCase = true)
+                    }
+                }
                 if (!admitted && paneOwner !== activity) beginAssessment(activity, context, config)
             }
             override fun onActivityPaused(activity: Activity) {
@@ -424,7 +473,7 @@ class HookEntry : IXposedHookLoadPackage {
         val spoof = config.getJSONObject("spoof")
         val values = config.getJSONObject("values")
         if (spoof.optBoolean("timezone")) setConfiguredTimezone(config)
-        if (spoof.optBoolean("language")) Locale.setDefault(Locale.forLanguageTag(config.optString("language", "en-US")))
+        if (spoof.optBoolean("language")) applyLanguageSpoof(context, config)
 
         if (spoof.optBoolean("androidId")) {
             val id = values.getString("androidId")
@@ -498,6 +547,87 @@ class HookEntry : IXposedHookLoadPackage {
                 telephony.simCountryIso == values.getString("simCountry") &&
                 telephony.networkCountryIso == values.getString("networkCountry")
         }
+    }
+
+    private fun applyLanguageSpoof(context: Context, config: JSONObject) {
+        val localeTag = config.optString("language", "en-US")
+        val locale = Locale.forLanguageTag(localeTag)
+        val normalizedTag = locale.toLanguageTag()
+        val localeList = LocaleList(locale)
+        Locale.setDefault(locale)
+        LocaleList.setDefault(localeList)
+
+        fun forceConfigArgs(args: Array<Any?>?) {
+            args ?: return
+            for (i in args.indices) {
+                val cfg = args[i] as? Configuration ?: continue
+                if (cfg.locales != localeList) {
+                    args[i] = Configuration(cfg).apply { setLocales(localeList) }
+                }
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        fun updateRes(res: Resources?) {
+            res ?: return
+            val cfg = Configuration(res.configuration)
+            cfg.setLocales(localeList)
+            res.updateConfiguration(cfg, res.displayMetrics)
+        }
+        updateRes(context.resources)
+        updateRes(Resources.getSystem())
+
+        runCatching {
+            val rmClass = XposedHelpers.findClassIfExists("android.app.ResourcesManager", context.classLoader)
+            if (rmClass != null) {
+                val rmHook = object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) = forceConfigArgs(param.args)
+                }
+                XposedBridge.hookAllMethods(rmClass, "applyConfigurationToResources", rmHook)
+                XposedBridge.hookAllMethods(rmClass, "applyConfigurationToResourcesLocked", rmHook)
+                val rm = XposedHelpers.callStaticMethod(rmClass, "getInstance")
+                val cfg = Configuration(context.resources.configuration).apply { setLocales(localeList) }
+                XposedHelpers.callMethod(rm, "applyConfigurationToResources", cfg, null)
+            }
+        }
+
+        runCatching {
+            val implClass = XposedHelpers.findClassIfExists("android.content.res.ResourcesImpl", context.classLoader)
+            if (implClass != null) {
+                val implHook = object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) = forceConfigArgs(param.args)
+                }
+                XposedBridge.hookAllConstructors(implClass, implHook)
+                XposedBridge.hookAllMethods(implClass, "updateConfiguration", implHook)
+                XposedBridge.hookAllMethods(implClass, "updateConfigurationImpl", implHook)
+            }
+        }
+
+        val assetHook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val args = param.args ?: return
+                if (args.size >= 4) {
+                    if (args[2] == null || args[2] is String) args[2] = normalizedTag
+                    if (args[3] == null || args[3] is Array<*>) args[3] = arrayOf(normalizedTag)
+                }
+            }
+        }
+        XposedBridge.hookAllMethods(AssetManager::class.java, "setConfiguration", assetHook)
+        XposedBridge.hookAllMethods(AssetManager::class.java, "setConfigurationInternal", assetHook)
+
+        XposedBridge.hookAllMethods(LocaleList::class.java, "getDefault", object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) { param.result = localeList }
+        })
+        XposedBridge.hookAllMethods(LocaleList::class.java, "getAdjustedDefault", object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) { param.result = localeList }
+        })
+        XposedBridge.hookAllMethods(Locale::class.java, "getDefault", object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) { param.result = locale }
+        })
+
+        XposedBridge.hookAllMethods(Resources::class.java, "updateConfiguration", object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) = forceConfigArgs(param.args)
+        })
     }
 
     private fun setConfiguredTimezone(config: JSONObject) =
@@ -593,6 +723,97 @@ class HookEntry : IXposedHookLoadPackage {
                 runCatching { URL("https://$host/").openConnection() }.exceptionOrNull() is UnknownHostException
             }
         }
+    }
+
+    private fun hookSystemAppsFilter(classLoader: ClassLoader) {
+        val targetPackages = TargetApp.entries.map { it.packageName }.toSet()
+        val modulePackage = "dev.chx.claudeprivacy"
+        val loggedOnce = AtomicBoolean(false)
+
+        val appsFilterHook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val args = param.args ?: return
+                val pkgIndices = args.indices.mapNotNull { idx ->
+                    val name = args[idx]?.let(::extractPackageName) ?: return@mapNotNull null
+                    idx to name
+                }
+                val targetPair = pkgIndices.lastOrNull() ?: return
+                if (targetPair.second != modulePackage) return
+
+                val callerMatched = pkgIndices.dropLast(1).any { (_, pkg) -> pkg in targetPackages } ||
+                    args.take(targetPair.first).any { arg -> arg != null && hasTargetInSharedUser(arg, targetPackages) } ||
+                    hasTargetUid(args.firstOrNull(), args, targetPair.first, targetPackages)
+
+                if (callerMatched) {
+                    if (loggedOnce.compareAndSet(false, true)) {
+                        XposedBridge.log("ClaudePrivacy: allowed visibility via AppsFilter for $modulePackage")
+                    }
+                    param.result = false
+                }
+            }
+        }
+
+        val computerEngineHook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val args = param.args ?: return
+                val targetState = args.firstOrNull() ?: return
+                if (extractPackageName(targetState) != modulePackage) return
+                val callingUid = args.getOrNull(1) as? Int ?: return
+                if (callingUid < 10000) return
+                val uidPackages = runCatching {
+                    XposedHelpers.callMethod(param.thisObject, "getPackagesForUid", callingUid) as? Array<*>
+                }.getOrNull() ?: return
+                if (uidPackages.any { it in targetPackages }) {
+                    if (loggedOnce.compareAndSet(false, true)) {
+                        XposedBridge.log("ClaudePrivacy: allowed visibility via ComputerEngine for $modulePackage (uid=$callingUid)")
+                    }
+                    param.result = false
+                }
+            }
+        }
+
+        listOf(
+            "com.android.server.pm.AppsFilterBase",
+            "com.android.server.pm.AppsFilterImpl",
+            "com.android.server.pm.AppsFilter",
+        ).forEach { className ->
+            val cls = XposedHelpers.findClassIfExists(className, classLoader) ?: return@forEach
+            val hooked = XposedBridge.hookAllMethods(cls, "shouldFilterApplication", appsFilterHook)
+            XposedBridge.log("ClaudePrivacy: hooked $className.shouldFilterApplication count=${hooked.size}")
+        }
+
+        XposedHelpers.findClassIfExists("com.android.server.pm.ComputerEngine", classLoader)?.let { cls ->
+            val h1 = XposedBridge.hookAllMethods(cls, "shouldFilterApplication", computerEngineHook)
+            val h2 = XposedBridge.hookAllMethods(cls, "shouldFilterApplicationIncludingUninstalled", computerEngineHook)
+            XposedBridge.log("ClaudePrivacy: hooked ComputerEngine count=${h1.size + h2.size}")
+        }
+    }
+
+    private fun extractPackageName(obj: Any): String? {
+        runCatching { XposedHelpers.callMethod(obj, "getPackageName") as? String }.getOrNull()?.let { return it }
+        runCatching {
+            val pkg = XposedHelpers.callMethod(obj, "getPkg") ?: return@runCatching null
+            XposedHelpers.callMethod(pkg, "getPackageName") as? String
+        }.getOrNull()?.let { return it }
+        return runCatching { XposedHelpers.getObjectField(obj, "name") as? String }.getOrNull()
+    }
+
+    private fun hasTargetInSharedUser(obj: Any, targetPackages: Set<String>): Boolean {
+        val packages = runCatching { XposedHelpers.callMethod(obj, "getPackages") as? Iterable<*> }.getOrNull() ?: return false
+        return packages.any { pkg -> pkg != null && extractPackageName(pkg) in targetPackages }
+    }
+
+    private fun hasTargetUid(snapshot: Any?, args: Array<Any?>, targetIndex: Int, targetPackages: Set<String>): Boolean {
+        val callingUid = args.take(targetIndex).firstOrNull { it is Int && it >= 10000 } as? Int ?: return false
+        val snapshotPackages = snapshot?.let {
+            runCatching { XposedHelpers.callMethod(it, "getPackagesForUid", callingUid) as? Array<*> }.getOrNull()
+        }
+        if (snapshotPackages != null) {
+            return snapshotPackages.any { it in targetPackages }
+        }
+        val pm = runCatching { android.app.AndroidAppHelper.currentApplication()?.packageManager }.getOrNull() ?: return false
+        val uidPackages = runCatching { pm.getPackagesForUid(callingUid) }.getOrNull() ?: return false
+        return uidPackages.any { it in targetPackages }
     }
 
 }

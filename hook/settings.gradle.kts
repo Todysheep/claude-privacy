@@ -10,7 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://archiva.interlocsolutions.com/archiva/repository/internal/") {
+        maven("https://api.xposed.info/") {
             content { includeGroup("de.robv.android.xposed") }
         }
     }
