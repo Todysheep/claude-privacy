@@ -47,7 +47,9 @@ jobs:
 
       - name: Test & Build Hook APK
         working-directory: hook
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
 
       - name: Package KernelSU Module ZIP & APK
         id: pkg
