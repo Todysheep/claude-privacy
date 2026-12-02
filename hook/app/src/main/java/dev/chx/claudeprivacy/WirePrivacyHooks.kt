@@ -24,6 +24,7 @@ internal class WirePrivacyHooks(
         }.toSet()
         val targets = findPrivacyTargets(apks, required, "playIntegrity" in enabled)
         targets.deviceReportConfig?.let { installDeviceReportConfig(Class.forName(it, false, loader)) }
+        targets.analyticsHeader?.let { installAnalyticsHeader(it) }
         if ("playIntegrity" in enabled) {
             installPlayIntegrityHooks(loader, targets.integrityCalls, onFailure)
             for ((name, keys) in targets.integrityCarriers) {
@@ -36,6 +37,26 @@ internal class WirePrivacyHooks(
             else installSerializer(type, target.name, replacements.getValue(target))
             DiagnosticEvents.record("adapter_installed", "target=${target.name}")
         }
+    }
+
+    private fun installAnalyticsHeader(target: AnalyticsHeaderMethod) {
+        val method = Class.forName(target.owner, false, loader)
+            .getDeclaredMethod(target.name, String::class.java, String::class.java)
+        if (Modifier.isStatic(method.modifiers) || method.returnType != Void.TYPE) {
+            throw WireContractException("Client analytics header setter changed")
+        }
+        XposedBridge.hookMethod(method, object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val name = param.args[0] as? String ?: return
+                val value = param.args[1] as? String ?: return
+                param.args[1] = analyticsHeaderValue(name, value)
+                if (name.equals(CLIENT_ANALYTICS_HEADER, ignoreCase = true)) audit("clientAnalyticsRefused") {
+                    DiagnosticEvents.record("client_analytics_refused")
+                    true
+                }
+            }
+        })
+        DiagnosticEvents.record("client_analytics_adapter_installed")
     }
 
     private fun installDeviceReportConfig(type: Class<*>) {

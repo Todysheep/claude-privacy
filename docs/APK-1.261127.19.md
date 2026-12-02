@@ -30,6 +30,7 @@
 ## 新增内容集中在统计许可与 KYC 状态
 
 - **统计许可请求头**：`c94.r.B` 在 `organizations/discoverable` 请求中增加 `Anthropic-Client-Analytics`。其值来自 `c94.b`，为 `allowed` 或 `refused`，用于传递统计许可状态。该请求头沿用应用的许可选择。
+- **模块中的许可策略**：v0.1.23 起，Hook versionCode 19 在 `h85.l.H(String, String)` 写入边界将上述请求头固定为 `refused`，其余头与业务请求保留原值。
 - **KYC 检查类型**：`KycStatusResponse` 增加可选响应字段 `check_kind`；新增 `KycCheckKind` 枚举值 `identity_verification`、`identity_reverification`，以及含 `variant` 的 `KycChecklistArm` 配置。账号身份验证流程保持原行为。
 - **Integrity 迟到事件**：增加 `claudeai.login.attestation.standard_late_answer` 事件名。三个 SDK 入口和既有 token 载体继续满足匹配条件，Play Integrity 开关仍默认关闭并保留「不建议开启」提示。
 

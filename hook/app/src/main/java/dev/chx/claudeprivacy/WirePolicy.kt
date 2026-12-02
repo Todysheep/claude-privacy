@@ -2,6 +2,11 @@ package dev.chx.claudeprivacy
 
 import java.util.Locale
 
+internal const val CLIENT_ANALYTICS_HEADER = "Anthropic-Client-Analytics"
+
+internal fun analyticsHeaderValue(name: String, value: String) =
+    if (name.equals(CLIENT_ANALYTICS_HEADER, ignoreCase = true)) "refused" else value
+
 internal fun wireReplacements(
     target: WireTarget, enabled: Set<String>, values: Map<String, Any>, language: String,
 ): Map<String, Any> = buildMap {

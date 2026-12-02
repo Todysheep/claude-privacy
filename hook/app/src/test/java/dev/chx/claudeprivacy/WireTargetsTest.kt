@@ -22,6 +22,7 @@ class WireTargetsTest {
             assertTrue(findPrivacyTargets(listOf(apk), emptySet()).wire.isEmpty())
             assertEquals(null, findPrivacyTargets(listOf(apk), emptySet()).deviceReportConfig)
             assertTrue(findPrivacyTargets(listOf(apk), emptySet()).integrityCalls.isEmpty())
+            assertEquals(null, findPrivacyTargets(listOf(apk), emptySet()).analyticsHeader)
             assertThrows(WireContractException::class.java) { findPrivacyTargets(listOf(apk), emptySet(), true) }
             assertThrows(WireContractException::class.java) { findPrivacyTargets(listOf(apk), setOf(WireTarget.DEVICE)) }
         } finally { apk.delete() }
@@ -46,6 +47,12 @@ class WireTargetsTest {
             fun allMethods(type: ClassDef): List<com.android.tools.smali.dexlib2.iface.Method> =
                 type.methods.toList() + type.interfaces.flatMap { allMethods(types.getValue(it)) }
             fun definition(name: String) = types.getValue("L${name.replace('.', '/')};")
+            discovered.analyticsHeader?.let { header ->
+                val setter = definition(header.owner).methods.single { it.name == header.name &&
+                    it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;", "Ljava/lang/String;") }
+                assertEquals("V", setter.returnType)
+                assertEquals(0, setter.accessFlags and 0x8)
+            }
             val integrity = findPrivacyTargets(listOf(apk), emptySet(), true)
             assertEquals(IntegrityCall.entries.toSet(), integrity.integrityCalls.keys)
             assertTrue(integrity.integrityCarriers.isNotEmpty())

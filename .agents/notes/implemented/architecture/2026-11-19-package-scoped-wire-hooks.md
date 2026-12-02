@@ -16,6 +16,8 @@ Status: implemented
 
 用户可选开启的 [Play Integrity 拦截](../feature/2026-11-26-play-integrity-optional.md) 在同次扫描中定位 SDK 入口与 token 载体，编码代理支持按语义键省略字段；该项默认关闭。
 
+包含 `Anthropic-Client-Analytics` 字符串的方法同时定位其唯一双字符串 Header 写入入口，运行时将该头固定为 `refused`，其他头和值保持原样。未包含该头的旧 APK 沿用原路径；已出现该头但接口缺失或歧义时保持锁定。当前 26112719 的入口为 `h85.l.H(String, String)`。KYC 状态与身份验证请求沿用应用原流程。
+
 ## Alternatives considered
 
 - 只删除版本判断：改动最少，但新包已有混淆命名变化，实际 Hook 仍会失败。
