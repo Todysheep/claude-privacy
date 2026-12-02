@@ -2,7 +2,9 @@
 
 面向 Claude Android 与 Claude Duet 的 SukiSU Ultra 模块与 LSPosed Hook，提供公网 IPv4 启动核验、应用内隐私替身配置和本地诊断日志。设置界面跟随系统明暗主题。
 
-**支持 `com.anthropic.claude` 与 `com.anthropic.aibo`** · 已对 Claude **1.261113.19 / 1.261117.19 / 1.261120.19 / 1.261124.19** 和 Claude Duet **1.261125.9** 完成 APK 接口静态检查。
+**支持 `com.anthropic.claude` 与 `com.anthropic.aibo`** · 已对 Claude **1.261113.19 / 1.261117.19 / 1.261120.19 / 1.261124.19 / 1.261127.19** 和 Claude Duet **1.261125.9** 完成 APK 接口静态检查。
+
+当前版本 **v0.1.23 / Hook versionCode 19** 修复后台恢复核验，并将统计许可头固定为 `refused`。Claude **1.261127.19** 的采集差异与接口证据见 [APK 审查](docs/APK-1.261127.19.md)。
 
 [下载 ZIP](https://github.com/chxcodepro/claude-privacy/releases) · [更新记录](CHANGELOG.zh.md) · [问题反馈](https://github.com/chxcodepro/claude-privacy/issues)
 
@@ -25,11 +27,13 @@
 ## 主要功能
 
 - **出口核验**：Claude 启动、回到前台或网络变化时核验公网 IPv4。白名单为空时锁定；实测地址精确命中白名单、国家码有效且非中国大陆（CN）后才放行。IPv6 保持拒绝。
+- **失败恢复**：后台与换网取消旧核验，网络信息就绪后再探测；临时连接错误自动重试一次。失败页可重新核验，退出会回收联网并结束当前进程。
 - **隐私替身**：配置 Android ID、厂商与机型、系统构建、运营商、电池、屏幕尺寸、时区和语言，按项开关并预览或编辑替身值。
 - **随机设备档案**：生成一组匹配的设备字段与合成构建指纹，先进入草稿，确认保存后固定使用。Android ID 在首次配置时随机生成并保存。
 - **时区选择**：支持自定义或按 IP 使用已保存的时区；从离线 IANA 列表按名称、UTC 偏移搜索，例如 `UTC+8`、`UTC-7`。
 - **采集拦截**：覆盖适配样本中的 Sift、Plaid、Sentry、Google CCT、WebView 相关信息及部分 Java 遥测网络调用。
 - **设备报告拦截**：关闭新版 DeviceReport 的注册、登录和支付采集入口，阻止该链路的 26 项硬件指纹采集、报告上传及一次性设备属性证明申请。此项始终启用。
+- **统计许可**：包含 `Anthropic-Client-Analytics` 的请求固定发送 `refused`，其他请求头与业务请求保持原样。KYC 身份验证沿用应用原流程。
 - **Play Integrity 可选拦截**：默认关闭，标注「不建议开启」。开启后阻止 Classic token 申请、Standard 预热与请求，并在登录和购买载体中省略对应 token 字段；可能影响登录或支付。
 - **出口守护**：查看运行状态、手动启动守护，按核验进程回收临时放行。临时 IPv4 例外由守护续租，距上次续租 8 秒后在内核中到期。
 - **本地诊断**：记录启动、心跳、退出、锁状态和核验阶段，可导出 TXT。导出排除配置原文、实际替身值、完整公网 IP、登录信息和聊天内容。
@@ -67,7 +71,7 @@
 
 1. 在模块设置中点击 **检查更新**，或从 [Releases](https://github.com/chxcodepro/claude-privacy/releases) 下载开发版 ZIP。
 2. 在 SukiSU Ultra 中覆盖安装模块并重启。
-3. 回到模块设置，按提示点击 **更新 Hook**。v0.1.21 对应的 Hook `versionCode` 为 **18**；使用 Duet 时在 LSPosed 中补勾其作用域。
+3. 回到模块设置，按提示点击 **更新 Hook**。v0.1.23 对应的 Hook `versionCode` 为 **19**；使用 Duet 时在 LSPosed 中补勾其作用域。
 4. 强制停止已运行的目标应用，再重新打开并完成核验。
 
 升级保留白名单和替身设置，配置文件位于 `/data/adb/claude_privacy/config.json`。后壳采用覆盖安装，保留其应用数据；更新后可复查 Root 授权和 LSPosed 作用域。
@@ -132,7 +136,7 @@ vp install
 ./scripts/package.ps1
 ```
 
-产物：`artifacts/claude-privacy-0.1.21-dev.zip`，包含 WebUI、Hook APK 和模块脚本。Hook APK 当前使用本机 debug 签名。
+产物：`artifacts/claude-privacy-0.1.23-dev.zip`，包含 WebUI、Hook APK 和模块脚本。Hook APK 当前使用本机 debug 签名。
 
 ### 项目结构
 

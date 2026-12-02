@@ -2,6 +2,22 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.1.23：后台恢复与统计许可
+
+改动审查覆盖每轮核验的 DNS／HTTPS／Future 取消、取消前后注册工作、当前轮次与前台及 Network 检查、网络链路回调、临时错误的一次重试，以及退出先回收再结束进程。白名单、地区、证书、守护与隐私接口失败保持拒绝；手动重试重新读取当前配置。回归用例已补充，本次未执行自动化测试。
+
+当前生产识别器在 Claude 26112719 唯一定位统计头接口 `h85.l.H(String, String)`，26112419 的对应目标为空，既有保护目标继续匹配。替换只针对大小写不敏感的 `Anthropic-Client-Analytics` 键，值固定为 `refused`，其他头值保持原样。原始证据为 `D:/project/apk-filter/artifacts/claude-26112719-analytics-dex.txt` 与 `claude-*-recovery-targets.txt`。
+
+Hook 与定向用例编译完成。原生失败页的预览 APK 已构建，本机模拟器运行环境缺少依赖，页面显示与交互验收保留到真机。目标手机当前未连接，后台长驻后恢复、快速切网、连续重新核验、退出冷启动、LSPosed 中的统计头覆盖日志，以及登录／支付流程待真机验收。
+
+## v0.1.22：Claude 1.261127.19 兼容性记录
+
+对本地 `Claude_1.261127.19_apks.apk`（`com.anthropic.claude`，versionCode `26112719`）调用当前 Hook 编译输出中的 `findPrivacyTargets`，四个 wire 目标、新设备报告配置、三个 Play Integrity SDK 入口和五个 token 载体均唯一定位。原始 DEX 复核序列化单例、descriptor、编码接口、CCT 上下文、报告配置对象与 Integrity Task 完成签名，满足现有适配契约。
+
+权限声明和 DeviceFacts 的 26 项字段与 26112419 相同。新增统计许可请求头、KYC 响应字段及检查类型的内容和证据见 [APK 审查](APK-1.261127.19.md)。模块发布为 v0.1.22，Hook 逻辑、配置与 Hook versionCode 18 沿用 v0.1.21。
+
+Hook APK 与 WebUI 构建成功，模块 ZIP 的版本、安装脚本、后壳、WebUI 和默认配置均已检查；Hook 保持 versionCode 18，Play Integrity 默认关闭。本次进行 APK 静态检查与改动审查，未运行自动化测试。ADB 未连接设备，LSPosed 注入、设备报告关闭日志、时区读回、前后台出口核验及登录／支付行为待真机验收。
+
 ## v0.1.20：可选 Play Integrity 拦截
 
 实际 DEX 中，三个 SDK 入口各唯一命中，五个应用 token 载体均能按协议字段定位：

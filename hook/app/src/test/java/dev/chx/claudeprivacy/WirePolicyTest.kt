@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WirePolicyTest {
+    @Test fun refusesClientAnalyticsAndPreservesOtherHeaderValues() {
+        assertEquals("refused", analyticsHeaderValue("Anthropic-Client-Analytics", "allowed"))
+        assertEquals("refused", analyticsHeaderValue("anthropic-client-analytics", "refused"))
+        assertEquals("Bearer original", analyticsHeaderValue("Authorization", "Bearer original"))
+        assertEquals("application/json", analyticsHeaderValue("Content-Type", "application/json"))
+    }
+
     private val values = mapOf<String, Any>(
         "androidId" to "0123456789abcdef", "manufacturer" to "Google", "model" to "Pixel 9",
         "carrierName" to "", "simCountry" to "", "batteryPercent" to 50,

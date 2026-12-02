@@ -3,6 +3,8 @@ package dev.chx.claudeprivacy
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
 import java.io.File
 import java.util.zip.ZipFile
@@ -25,11 +27,13 @@ internal enum class IntegrityCall(val marker: String, val argumentCount: Int) {
 }
 
 internal data class IntegrityMethod(val owner: String, val name: String, val parameters: List<String>)
+internal data class AnalyticsHeaderMethod(val owner: String, val name: String)
 internal data class PrivacyTargets(
     val wire: Map<WireTarget, String>,
     val deviceReportConfig: String?,
     val integrityCalls: Map<IntegrityCall, IntegrityMethod>,
     val integrityCarriers: Map<String, Set<String>>,
+    val analyticsHeader: AnalyticsHeaderMethod?,
 )
 
 private fun dexStrings(method: Method): Set<String> = (method.implementation?.instructions?.asSequence() ?: emptySequence())
@@ -42,10 +46,12 @@ internal fun findPrivacyTargets(apks: List<File>, required: Set<WireTarget>, blo
     val reportConfigs = mutableSetOf<String>()
     val integrityCalls = if (blockIntegrity) IntegrityCall.entries.associateWith { mutableSetOf<IntegrityMethod>() } else emptyMap()
     val integrityCarriers = mutableMapOf<String, Set<String>>()
+    val analyticsHeaders = mutableSetOf<AnalyticsHeaderMethod>()
     for (apk in apks.distinct()) ZipFile(apk).use { zip ->
         for (entry in zip.entries()) {
             if (!entry.name.matches(Regex("classes\\d*\\.dex"))) continue
             val dex = zip.getInputStream(entry).use { DexBackedDexFile(null, it.readBytes()) }
+            val scanAnalytics = dex.stringReferences.any { it.string == CLIENT_ANALYTICS_HEADER }
             for (type in dex.classes) {
                 val methods = type.methods.toList()
                 val name = type.type.removeSurrounding("L", ";").replace('/', '.')
@@ -67,10 +73,23 @@ internal fun findPrivacyTargets(apks: List<File>, required: Set<WireTarget>, blo
                             parameters.size == 2 && parameters[1] == "Ljava/lang/Object;"
                         } }
                     ) integrityCarriers[name] = tokenKeys
-                    for (method in methods) {
-                        val candidates = IntegrityCall.entries.filter { it.matches(method) }
-                        if (candidates.isEmpty()) continue
-                        val literals = dexStrings(method)
+                }
+                for (method in methods) {
+                    val candidates = if (blockIntegrity) IntegrityCall.entries.filter { it.matches(method) } else emptyList()
+                    if (!scanAnalytics && candidates.isEmpty()) continue
+                    val literals = dexStrings(method)
+                    if (CLIENT_ANALYTICS_HEADER in literals) {
+                        val setters = method.implementation!!.instructions.asSequence()
+                            .filter { it.opcode == Opcode.INVOKE_VIRTUAL || it.opcode == Opcode.INVOKE_VIRTUAL_RANGE }
+                            .filterIsInstance<ReferenceInstruction>().mapNotNull { it.reference as? MethodReference }
+                            .filter { it.returnType == "V" && it.parameterTypes.map(CharSequence::toString) ==
+                                listOf("Ljava/lang/String;", "Ljava/lang/String;") }
+                            .map { AnalyticsHeaderMethod(it.definingClass.removeSurrounding("L", ";").replace('/', '.'), it.name) }
+                            .toSet()
+                        if (setters.size != 1) throw WireContractException("Client analytics header interface changed")
+                        analyticsHeaders.add(setters.single())
+                    }
+                    if (blockIntegrity) {
                         for (call in candidates) if (call.marker in literals) {
                             integrityCalls.getValue(call).add(IntegrityMethod(name, method.name, method.parameterTypes.map(CharSequence::toString)))
                         }
@@ -90,5 +109,6 @@ internal fun findPrivacyTargets(apks: List<File>, required: Set<WireTarget>, blo
         candidates.single()
     }
     if (blockIntegrity && integrityCarriers.isEmpty()) throw WireContractException("Play Integrity token carriers missing")
-    return PrivacyTargets(wire, reportConfigs.singleOrNull(), calls, integrityCarriers)
+    if (analyticsHeaders.size > 1) throw WireContractException("Ambiguous client analytics header interface")
+    return PrivacyTargets(wire, reportConfigs.singleOrNull(), calls, integrityCarriers, analyticsHeaders.singleOrNull())
 }

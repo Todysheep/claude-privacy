@@ -12,10 +12,13 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.icu.util.TimeZone as IcuTimeZone
 import android.net.ConnectivityManager
+import android.net.DnsResolver
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.LocaleList
 import android.os.Looper
@@ -36,10 +39,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.ProxySelector
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.UnknownHostException
 import java.net.URL
@@ -47,7 +52,11 @@ import java.util.Collections
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -64,7 +73,14 @@ class HookEntry : IXposedHookLoadPackage {
     private data class VerifiedExit(
         val ip: String, val iface: String, val network: Network, val country: String, val timezone: String?,
     )
+    private data class ProbeNetwork(val network: Network, val link: LinkProperties)
     private val networkWorker = Executors.newSingleThreadExecutor()
+    private val assessmentLock = Any()
+    private var currentAttempt: ExitAttempt? = null
+    private val networkState = Object()
+    private var defaultNetwork: Network? = null
+    private var probeNetwork: ProbeNetwork? = null
+    private val exiting = AtomicBoolean(false)
     private val audited = Collections.synchronizedSet(mutableSetOf<String>())
     private val firewallOrder = Any()
     private val foreground = AtomicBoolean(false)
@@ -173,9 +189,9 @@ class HookEntry : IXposedHookLoadPackage {
     }
 
     private fun blockPrivacyFailure(context: Context, error: WireContractException) {
+        if (!privacyFailure.compareAndSet(null, error)) return
+        cancelAssessment()
         synchronized(firewallOrder) {
-            if (!privacyFailure.compareAndSet(null, error)) return
-            generation.incrementAndGet()
             if (!reportFailure(context, "hook_failed", error)) {
                 // Ending the lease owner also revokes access when the root bridge has failed.
                 android.os.Process.killProcess(android.os.Process.myPid())
@@ -214,7 +230,12 @@ class HookEntry : IXposedHookLoadPackage {
         })
     }
 
-    private fun probeClaudeEdge(network: Network, addresses: List<Inet4Address>, isVpn: Boolean): ClaudeEdgeExit {
+    private fun probeClaudeEdge(
+        network: Network,
+        addresses: List<Inet4Address>,
+        attempt: ExitAttempt,
+        isVpn: Boolean,
+    ): ClaudeEdgeExit {
         val url = "https://$CLAUDE_PRODUCTION_HOST/cdn-cgi/trace"
         // A system HTTP/SOCKS proxy without VPN needs its own restricted firewall path.
         if (!isVpn) {
@@ -241,7 +262,10 @@ class HookEntry : IXposedHookLoadPackage {
             .header("User-Agent", "Claude-Privacy-Gate")
             .header("Cache-Control", "no-store")
             .build()
-        return client.newCall(request).execute().use { response ->
+        val call = client.newCall(request)
+        attempt.track(call)
+        attempt.checkActive()
+        return call.execute().use { response ->
             check(response.code == 200) { "Claude trace HTTP ${response.code}" }
             val source = checkNotNull(response.body).source()
             check(!source.request(4097L)) { "Claude trace response too large" }
@@ -249,31 +273,80 @@ class HookEntry : IXposedHookLoadPackage {
         }
     }
 
-    private fun verifyExit(context: Context, attempt: Int): VerifiedExit {
+    private fun awaitProbeNetwork(attempt: ExitAttempt): ProbeNetwork {
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        synchronized(networkState) {
+            while (true) {
+                attempt.checkActive()
+                probeNetwork?.let { return it }
+                val remaining = deadline - SystemClock.elapsedRealtime()
+                if (remaining <= 0) throw SocketTimeoutException("Waiting for current network")
+                networkState.wait(remaining)
+            }
+        }
+    }
+
+    private fun resolveProbeAddresses(network: Network, attempt: ExitAttempt): List<Inet4Address> {
+        val answer = CompletableFuture<List<InetAddress>>()
+        val cancellation = CancellationSignal()
+        attempt.track(cancellation)
+        attempt.checkActive()
+        DnsResolver.getInstance().query(network, CLAUDE_PRODUCTION_HOST, DnsResolver.TYPE_A,
+            DnsResolver.FLAG_EMPTY, Executor { it.run() }, cancellation,
+            object : DnsResolver.Callback<List<InetAddress>> {
+                override fun onAnswer(addresses: List<InetAddress>, rcode: Int) {
+                    if (rcode == 0) answer.complete(addresses)
+                    else answer.completeExceptionally(UnknownHostException("Claude DNS response failed"))
+                }
+                override fun onError(error: DnsResolver.DnsException) {
+                    answer.completeExceptionally(UnknownHostException("Claude DNS lookup failed").apply { initCause(error) })
+                }
+            })
+        val addresses = try {
+            answer.get(5, TimeUnit.SECONDS).filterIsInstance<Inet4Address>().distinct()
+        } catch (error: ExecutionException) {
+            throw error.cause ?: error
+        } catch (_: TimeoutException) {
+            throw SocketTimeoutException("Claude DNS lookup timed out")
+        } finally {
+            cancellation.cancel()
+        }
+        attempt.checkActive()
+        if (addresses.isEmpty()) throw UnknownHostException("Claude API has no IPv4 address")
+        return addresses
+    }
+
+    private fun verifyExit(context: Context, attempt: ExitAttempt): VerifiedExit {
+        attempt.stage = "config"
         val config = JSONObject(bridge(context, "config"))
         val entries = config.getJSONArray("allowedIps")
         val allowed = List(entries.length(), entries::getString)
         requireAllowlisted(allowed)
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val network = connectivity.activeNetwork ?: throw IllegalStateException("No active network")
-        val link = checkNotNull(connectivity.getLinkProperties(network)) { "No active network link" }
+        attempt.stage = "network"
+        val (network, link) = awaitProbeNetwork(attempt)
+        if (connectivity.activeNetwork != network) throw IOException("Network changed during probe")
         val isVpn = connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         check(isVpn || link.httpProxy == null) { "Claude exit probe requires VPN or direct routing, not a system proxy" }
         val iface = checkNotNull(link.interfaceName) { "No network interface" }
-        val addresses = network.getAllByName(CLAUDE_PRODUCTION_HOST).filterIsInstance<Inet4Address>().distinct()
-        check(addresses.isNotEmpty()) { "Claude API has no IPv4 address on the active network" }
-        if (Thread.currentThread().isInterrupted) throw InterruptedException("Probe cancelled")
+        attempt.stage = "dns"
+        val addresses = resolveProbeAddresses(network, attempt)
+        attempt.stage = "probe_rule"
         synchronized(firewallOrder) {
-            check(generation.get() == attempt)
+            attempt.checkActive()
+            check(generation.get() == attempt.generation)
             bridge(context, "probe", addresses.joinToString(",") { checkNotNull(it.hostAddress) })
         }
-        val (ip, country) = probeClaudeEdge(network, addresses, isVpn)
-        if (Thread.currentThread().isInterrupted) throw InterruptedException("Probe cancelled")
-        check(connectivity.activeNetwork == network) { "Network changed during probe" }
+        attempt.stage = "https"
+        val (ip, country) = probeClaudeEdge(network, addresses, attempt, isVpn)
+        attempt.checkActive()
+        if (connectivity.activeNetwork != network) throw IOException("Network changed during probe")
         val zone = IcuTimeZone.getAvailableIDs(IcuTimeZone.SystemTimeZoneType.CANONICAL_LOCATION, country, null)
             .singleOrNull()
         synchronized(firewallOrder) {
-            check(generation.get() == attempt)
+            attempt.checkActive()
+            check(generation.get() == attempt.generation)
+            attempt.stage = "observed"
             bridge(context, "observed", "$ip,$country,${zone ?: "-"}")
             permittedCountry(ip, country)
             requireAllowlisted(allowed, ip)
@@ -289,18 +362,45 @@ class HookEntry : IXposedHookLoadPackage {
 
     private fun watchNetwork(context: Context, config: JSONObject) {
         val manager = context.getSystemService(ConnectivityManager::class.java)
-        var initial = true
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (initial) { initial = false; return }
-                changed()
+                val changed = synchronized(networkState) {
+                    if (defaultNetwork == network) false else {
+                        defaultNetwork = network
+                        probeNetwork = null
+                        networkState.notifyAll()
+                        true
+                    }
+                }
+                if (changed) changed()
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                val changed = synchronized(networkState) {
+                    if (defaultNetwork != network) return
+                    val previous = probeNetwork
+                    probeNetwork = linkProperties.takeIf { it.interfaceName != null }
+                        ?.let { ProbeNetwork(network, it) }
+                    networkState.notifyAll()
+                    previous?.link != linkProperties
+                }
+                if (changed) changed()
             }
 
             override fun onLost(network: Network) {
-                changed()
+                val changed = synchronized(networkState) {
+                    if (defaultNetwork != network) false else {
+                        defaultNetwork = null
+                        probeNetwork = null
+                        networkState.notifyAll()
+                        true
+                    }
+                }
+                if (changed) changed()
             }
 
             private fun changed() {
+                if (exiting.get()) return
                 val change = invalidate(context, "network_changed")
                 main.post {
                     if (generation.get() != change) return@post
@@ -312,44 +412,68 @@ class HookEntry : IXposedHookLoadPackage {
     }
 
     private fun beginAssessment(activity: Activity, context: Context, config: JSONObject) {
-        if (!foreground.get() || activity.isFinishing) return
+        if (!foreground.get() || activity.isFinishing || exiting.get()) return
         admittedGeneration = -1
-        val attempt = generation.incrementAndGet()
+        val session = newAssessment()
+        val attempt = session.generation
         DiagnosticEvents.record("assessment_started", "attempt=$attempt")
         val view = if (paneOwner === activity) checkNotNull(pane).also { it.checking() } else {
             pane?.dismiss()
-            LaunchGateView(activity).also { pane = it; paneOwner = activity }
+            LaunchGateView(activity,
+                onRetry = { beginAssessment(activity, context, config) },
+                onExit = { exitApplication(activity, context) },
+            ).also { pane = it; paneOwner = activity }
         }
         if (privacyFailure.get() != null) {
-            view.denied("隐私接口发生变化，已锁定联网。请导出诊断日志。")
+            view.denied("隐私接口发生变化，已锁定联网。请导出诊断日志。", retryable = false)
             return
         }
         val pending = networkWorker.submit {
             val result = runCatching {
-                synchronized(firewallOrder) {
-                    check(generation.get() == attempt)
-                    bridge(context, "block", "startup")
+                var exit: VerifiedExit? = null
+                for (round in 0..1) {
+                    session.checkActive()
+                    session.stage = "block"
+                    synchronized(firewallOrder) {
+                        check(generation.get() == attempt)
+                        bridge(context, "block", "startup")
+                    }
+                    try {
+                        exit = verifyExit(context, session)
+                        break
+                    } catch (error: Throwable) {
+                        session.checkActive()
+                        if (round == 1 || !retryableExitFailure(error)) throw error
+                        DiagnosticEvents.record("assessment_retry", "stage=${session.stage}", "code=${DiagnosticEvents.failureCode(error)}")
+                        Thread.sleep(500)
+                    }
                 }
-                val exit = verifyExit(context, attempt)
-                exit.timezone?.let(::setDefaultTimezone)
+                val verified = checkNotNull(exit)
+                session.checkActive()
+                verified.timezone?.let(::setDefaultTimezone)
                 webViewSpoof?.updateZone(TimeZone.getDefault().id)
-                val appliedTimezone = exit.timezone?.takeIf { TimeZone.getDefault().id == it }
-                if (exit.timezone != null) audit("timezone") { appliedTimezone != null }
+                val appliedTimezone = verified.timezone?.takeIf { TimeZone.getDefault().id == it }
+                if (verified.timezone != null) audit("timezone") { appliedTimezone != null }
                 val appliedLanguage = Locale.getDefault().takeIf {
                     config.getJSONObject("spoof").optBoolean("language") &&
                         it == Locale.forLanguageTag(config.getString("language"))
                 }?.toLanguageTag()
                 synchronized(firewallOrder) {
+                    session.checkActive()
                     val current = context.getSystemService(ConnectivityManager::class.java).activeNetwork
-                    check(generation.get() == attempt && foreground.get() && current == exit.network)
-                    bridge(context, "allow", listOf(exit.ip, exit.iface, exit.country,
+                    check(generation.get() == attempt && foreground.get() && current == verified.network && !exiting.get())
+                    session.stage = "allow"
+                    bridge(context, "allow", listOf(verified.ip, verified.iface, verified.country,
                         appliedTimezone ?: "-", appliedLanguage ?: "-").joinToString(","))
                 }
             }
             val error = result.exceptionOrNull()
             synchronized(firewallOrder) {
                 if (generation.get() != attempt) return@submit
-                if (error != null) reportFailure(context, (error as? ExitDenied)?.rejection?.status ?: "probe_failed", error)
+                if (error != null) {
+                    DiagnosticEvents.record("assessment_failed", "stage=${session.stage}", "code=${DiagnosticEvents.failureCode(error)}")
+                    reportFailure(context, (error as? ExitDenied)?.rejection?.status ?: "probe_failed", error)
+                }
             }
             main.post {
                 if (generation.get() != attempt || !foreground.get() || activity.isFinishing) return@post
@@ -361,7 +485,12 @@ class HookEntry : IXposedHookLoadPackage {
                         ExitRejection.MAINLAND -> "中国大陆公网 IPv4 已锁定：${denial.ip}"
                         ExitRejection.REGION_UNKNOWN -> "未能确认 IP 归属地，请检查网络后重试。"
                         ExitRejection.WATCHDOG_UNAVAILABLE -> "出口守护未运行，请在模块设置点「启动守护」，再重新打开 Claude。"
-                        null -> "出口核验失败，请检查网络后重试。"
+                        null -> when (session.stage) {
+                            "dns" -> "域名解析失败，请检查网络后重新核验。"
+                            "network" -> "网络尚未就绪，请稍后重新核验。"
+                            "https" -> "出口连接失败，请检查网络后重新核验。"
+                            else -> "出口核验失败，请检查网络后重新核验。"
+                        }
                     })
                 } else {
                     DiagnosticEvents.record("assessment_passed", "attempt=$attempt")
@@ -373,25 +502,71 @@ class HookEntry : IXposedHookLoadPackage {
                 }
             }
         }
+        session.track(pending)
         main.postDelayed({
-            if (!pending.isDone && errorTimeout(context, attempt) && pane === view) {
-                pending.cancel(true)
+            if (!session.isDone && errorTimeout(context, attempt) && pane === view) {
                 view.denied("出口核验超时，请检查网络后重试。")
             }
         }, 20000)
     }
 
-    private fun errorTimeout(context: Context, attempt: Int): Boolean = synchronized(firewallOrder) {
-        if (admitted || generation.get() != attempt) return@synchronized false
+    private fun errorTimeout(context: Context, attempt: Int): Boolean {
+        if (admitted || generation.get() != attempt) return false
         invalidate(context, "probe_failed")
-        true
+        return true
     }
 
-    private fun invalidate(context: Context, reason: String): Int = synchronized(firewallOrder) {
+    private fun newAssessment(): ExitAttempt {
+        val previous: ExitAttempt?
+        val next: ExitAttempt
+        synchronized(assessmentLock) {
+            previous = currentAttempt
+            next = ExitAttempt(generation.incrementAndGet())
+            currentAttempt = next
+        }
+        previous?.cancel()
+        return next
+    }
+
+    private fun cancelAssessment(): Int {
+        val previous: ExitAttempt?
+        val next: Int
+        synchronized(assessmentLock) {
+            next = generation.incrementAndGet()
+            previous = currentAttempt
+            currentAttempt = null
+        }
+        previous?.cancel()
+        return next
+    }
+
+    private fun invalidate(context: Context, reason: String): Int {
         DiagnosticEvents.record("gate_invalidated", "reason=$reason")
-        val next = generation.incrementAndGet()
-        try { bridge(context, "block", reason) } catch (_: Throwable) { }
-        next
+        val next = cancelAssessment()
+        networkWorker.execute {
+            synchronized(firewallOrder) {
+                if (generation.get() == next) try { bridge(context, "block", reason) } catch (_: Throwable) { }
+            }
+        }
+        return next
+    }
+
+    private fun exitApplication(activity: Activity, context: Context) {
+        if (!exiting.compareAndSet(false, true)) return
+        foreground.set(false)
+        admittedGeneration = -1
+        cancelAssessment()
+        pane?.dismiss()
+        pane = null
+        paneOwner = null
+        activity.finishAndRemoveTask()
+        Thread({
+            try {
+                synchronized(firewallOrder) { bridge(context, "block", "background") }
+            } finally {
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+        }, "ClaudeHookExit").start()
     }
 
     private fun enter(activity: Activity, context: Context, attempt: Int) {
@@ -426,7 +601,7 @@ class HookEntry : IXposedHookLoadPackage {
     private fun closeForeground(context: Context) {
         foreground.set(false)
         admittedGeneration = -1
-        invalidate(context, "background")
+        if (!exiting.get()) invalidate(context, "background")
     }
 
     private fun watchForeground(application: Application, context: Context, config: JSONObject) {

@@ -17,7 +17,11 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 
-internal class LaunchGateView(private val activity: Activity) : FrameLayout(activity) {
+internal class LaunchGateView(
+    private val activity: Activity,
+    private val onRetry: () -> Unit,
+    private val onExit: () -> Unit,
+) : FrameLayout(activity) {
     private val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private val foregroundColor = if (dark) 0xffeef1f6.toInt() else 0xff172034.toInt()
     private val detailColor = if (dark) 0xffaab5c8.toInt() else 0xff4b5976.toInt()
@@ -42,11 +46,21 @@ internal class LaunchGateView(private val activity: Activity) : FrameLayout(acti
         setTextColor(detailColor)
         gravity = Gravity.CENTER
     }
-    private val exit = Button(activity).apply {
+    private val retry = Button(activity).apply {
+        text = "重新核验"
+        minWidth = dp(180)
+        minHeight = dp(48)
+        setOnClickListener { isEnabled = false; onRetry() }
+    }
+    private val exit = Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
         text = "退出"
-        setOnClickListener { activity.finishAndRemoveTask() }
+        minWidth = dp(180)
+        minHeight = dp(48)
+        setTextColor(detailColor)
+        setOnClickListener { isEnabled = false; onExit() }
     }
     private var animator: ValueAnimator? = null
+    private var continuation: Runnable? = null
 
     init {
         isClickable = true
@@ -60,7 +74,8 @@ internal class LaunchGateView(private val activity: Activity) : FrameLayout(acti
         stack.addView(mark, LinearLayout.LayoutParams(dp(56), dp(56)))
         stack.addView(title, row(20))
         stack.addView(detail, row(8))
-        stack.addView(exit, row(24))
+        stack.addView(retry, row(24))
+        stack.addView(exit, row(8))
         decor.addView(this, ViewGroup.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         requestFocus()
         checking()
@@ -73,26 +88,35 @@ internal class LaunchGateView(private val activity: Activity) : FrameLayout(acti
     ).apply { topMargin = dp(margin) }
 
     fun checking() {
-        animator?.cancel()
+        cancelMotion()
         title.text = "正在审核公网 IPv4"
         detail.visibility = View.GONE
+        retry.visibility = View.GONE
+        retry.isEnabled = false
         exit.visibility = View.GONE
+        exit.isEnabled = false
         mark.removeAllViews()
         mark.addView(ProgressBar(activity), LayoutParams(dp(36), dp(36), Gravity.CENTER))
     }
 
-    fun denied(message: String) {
-        animator?.cancel()
+    fun denied(message: String, retryable: Boolean = true) {
+        cancelMotion()
         title.text = "已阻止进入 Claude"
         detail.text = message
         detail.visibility = View.VISIBLE
+        retry.visibility = if (retryable) View.VISIBLE else View.GONE
+        retry.isEnabled = retryable
         exit.visibility = View.VISIBLE
+        exit.isEnabled = true
+        exit.layoutParams = row(if (retryable) 8 else 24)
         mark.removeAllViews()
     }
 
     fun passed(onContinue: () -> Unit) {
+        cancelMotion()
         title.text = "IP 审核通过"
         detail.visibility = View.GONE
+        retry.visibility = View.GONE
         exit.visibility = View.GONE
         mark.removeAllViews()
         val check = Checkmark()
@@ -103,17 +127,23 @@ internal class LaunchGateView(private val activity: Activity) : FrameLayout(acti
                 addUpdateListener { check.progress = it.animatedFraction; check.invalidate() }
                 start()
             }
-            postDelayed(onContinue, 430)
+            continuation = Runnable(onContinue).also { postDelayed(it, 430) }
         } else {
             check.progress = 1f
-            postDelayed(onContinue, 170)
+            continuation = Runnable(onContinue).also { postDelayed(it, 170) }
         }
     }
 
     fun dismiss() {
-        animator?.cancel()
+        cancelMotion()
         previousAccessibility?.let { content?.importantForAccessibility = it }
         decor.removeView(this)
+    }
+
+    private fun cancelMotion() {
+        animator?.cancel()
+        continuation?.let(::removeCallbacks)
+        continuation = null
     }
 
     private inner class Checkmark : View(activity) {

@@ -1,7 +1,7 @@
 id=claude_privacy
 name=Claude Hook
-version=0.1.21-dev
-versionCode=23
+version=0.1.23-dev
+versionCode=25
 author=chxcodepro
 description=Claude and Claude Duet hooks (development build; enforcement pending)
 updateJson=https://raw.githubusercontent.com/chxcodepro/claude-privacy/main/update.json
