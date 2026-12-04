@@ -2,6 +2,14 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.1.24：Claude 1.261201.19 兼容性记录
+
+对本地 `Claude_1.261201.19_apks.apk`（`com.anthropic.claude`，versionCode `26120119`）调用当前 Hook 编译输出中的 `findPrivacyTargets`，分别扫描默认与启用 Play Integrity 的路径。四个 wire 目标、DeviceReport 配置及统计头接口均唯一定位；可选路径继续唯一识别三个 SDK 入口和五个 token 载体。
+
+原始 DEX 复核序列化单例、descriptor 字段名称／数量接口、结构编码入口、CCT 上下文、报告配置的两个布尔值和一个字符串，以及 Integrity Task 的构造与失败完成签名。报告入口 `h12.r.F` 在申请挑战 token 和采集之前检查配置门禁。Manifest 权限声明、Sift 设备／状态字段和 DeviceFacts 字段对比记录见 [APK 审查](APK-1.261201.19.md)。
+
+模块 ZIP 版本为 v0.1.24，Hook 沿用 v0.1.23 / versionCode 19。完成构建、包内容与文档改动审查，未运行自动化测试。ADB 当前无设备，LSPosed 注入、后台长驻恢复、切网及登录／支付流程待目标手机验收。
+
 ## v0.1.23：后台恢复与统计许可
 
 改动审查覆盖每轮核验的 DNS／HTTPS／Future 取消、取消前后注册工作、当前轮次与前台及 Network 检查、网络链路回调、临时错误的一次重试，以及退出先回收再结束进程。白名单、地区、证书、守护与隐私接口失败保持拒绝；手动重试重新读取当前配置。回归用例已补充，本次未执行自动化测试。

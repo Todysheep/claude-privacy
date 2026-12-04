@@ -2,9 +2,9 @@
 
 面向 Claude Android 与 Claude Duet 的 SukiSU Ultra 模块与 LSPosed Hook，提供公网 IPv4 启动核验、应用内隐私替身配置和本地诊断日志。设置界面跟随系统明暗主题。
 
-**支持 `com.anthropic.claude` 与 `com.anthropic.aibo`** · 已对 Claude **1.261113.19 / 1.261117.19 / 1.261120.19 / 1.261124.19 / 1.261127.19** 和 Claude Duet **1.261125.9** 完成 APK 接口静态检查。
+**支持 `com.anthropic.claude` 与 `com.anthropic.aibo`** · 已对 Claude **1.261113.19 / 1.261117.19 / 1.261120.19 / 1.261124.19 / 1.261127.19 / 1.261201.19** 和 Claude Duet **1.261125.9** 完成 APK 接口静态检查。
 
-当前版本 **v0.1.23 / Hook versionCode 19** 修复后台恢复核验，并将统计许可头固定为 `refused`。Claude **1.261127.19** 的采集差异与接口证据见 [APK 审查](docs/APK-1.261127.19.md)。
+当前版本 **v0.1.24 / Hook versionCode 19** 完成 Claude **1.261201.19** 兼容性维护，Hook 沿用 v0.1.23 的后台恢复与统计许可 `refused` 策略。新版采集差异与接口证据见 [APK 审查](docs/APK-1.261201.19.md)。
 
 [下载 ZIP](https://github.com/chxcodepro/claude-privacy/releases) · [更新记录](CHANGELOG.zh.md) · [问题反馈](https://github.com/chxcodepro/claude-privacy/issues)
 
@@ -71,7 +71,7 @@
 
 1. 在模块设置中点击 **检查更新**，或从 [Releases](https://github.com/chxcodepro/claude-privacy/releases) 下载开发版 ZIP。
 2. 在 SukiSU Ultra 中覆盖安装模块并重启。
-3. 回到模块设置，按提示点击 **更新 Hook**。v0.1.23 对应的 Hook `versionCode` 为 **19**；使用 Duet 时在 LSPosed 中补勾其作用域。
+3. 回到模块设置，按提示点击 **更新 Hook**。v0.1.24 沿用 Hook `versionCode` **19**，已安装该版本可直接使用；使用 Duet 时在 LSPosed 中补勾其作用域。
 4. 强制停止已运行的目标应用，再重新打开并完成核验。
 
 升级保留白名单和替身设置，配置文件位于 `/data/adb/claude_privacy/config.json`。后壳采用覆盖安装，保留其应用数据；更新后可复查 Root 授权和 LSPosed 作用域。
@@ -136,7 +136,7 @@ vp install
 ./scripts/package.ps1
 ```
 
-产物：`artifacts/claude-privacy-0.1.23-dev.zip`，包含 WebUI、Hook APK 和模块脚本。Hook APK 当前使用本机 debug 签名。
+产物：`artifacts/claude-privacy-0.1.24-dev.zip`，包含 WebUI、Hook APK 和模块脚本。Hook APK 当前使用本机 debug 签名。
 
 ### 项目结构
 
