@@ -12,10 +12,12 @@ test-results
 .env
 .env.*
 /hook/.gradle/
+/hook/.kotlin/
 /hook/build/
 /hook/app/build/
 /hook/local.properties
 /artifacts/
+/.signing/
 
 .DS_Store
 .idea

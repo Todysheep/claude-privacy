@@ -2,6 +2,20 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.1.25：Claude 1.261205.13 适配
+
+对项目内 `Claude_1.261205.13_apks.apk` 调用生产识别器。旧代码的实际 APK 测试先复现 `PREPARE` 缺失；抽象 Task 和 `long / int` 参数两项 JVM 回归也先失败再通过。修复后的默认路径唯一识别四个 wire 目标、DeviceReport 配置与统计许可头，可选路径唯一识别三个 Integrity SDK 入口和五个 token 载体。详细签名、硬件报告门禁与样本摘要见 [APK 审查](APK-1.261205.13.md)。本次未取得上一版原始 APK，旧版本兼容依据为既有静态记录和具体 Task 回归用例。
+
+Hook 的 debug、release 两个变体各 25 项 JVM 测试通过，实际 APK 用例没有跳过；`assembleRelease` 与发布包构建通过。`vp run ready` 全部通过：WebUI 格式、lint、类型检查、12 项单元测试、6 项 E2E 和生产构建通过；WebView 语言、时区与夏令时定向检查也通过。
+
+首次完整检查发现两项脚手架测试仍断言 `on Vite+.` 和已移除的手动主题按钮。经用户明确批准，将其改为首页显示 Claude Hook 与安装引导，以及系统明暗主题切换前后、刷新后的实际行为；未改动产品界面或其他 E2E 断言。最终模块 ZIP 的版本、内嵌 Hook、默认配置、WebUI 与脚本、压缩包完整性和 APK 签名均已复核，构建日志见项目内 `artifacts/web-ready.txt` 与 `artifacts/package-validation.txt`。
+
+修复干净环境构建时 Xposed Maven 仓库 HTTP 522，改用官方 `api.xposed.info`；为包含 Playwright 页面回调的测试 TypeScript 配置补齐 DOM 类型。历史文档及工作区 YAML 只进行格式整理，未修改旧版验证结论。
+
+Hook versionCode 21 使用固定 RSA 3072 发布签名，关闭调试，`apksigner verify` 的证书 SHA-256 与仓库公开证书一致。实际验证缺少密钥时构建失败、证书不匹配时拒绝构建、私有签名文件不可用时 debug 测试仍可运行；恢复私钥后重复发布构建沿用同一证书。最终 ZIP 内嵌的 APK 与已验证 release APK 字节一致，WebUI 与最终构建一致，未包含私钥或密码。定向日志见 `artifacts/release-missing-key.txt`、`release-wrong-certificate.txt`、`debug-without-release-key.txt`、`release-validation.txt`、`release-certificate-check.txt`、`release-web-ready.txt` 与 `release-package.txt`。
+
+LSPosed 注入、DeviceReport 关闭、可选 Integrity 的真实 Task 回调、登录／支付、后台恢复和切网均待目标手机验收。旧 debug 后壳首次迁移到新发布签名需重装，后续相同发布签名可覆盖升级；私钥备份与迁移步骤见[发布签名](SIGNING.md)。容器路线仅完成[可行性分析](ROOTLESS.md)，尚未进行容器实测。
+
 ## v0.1.24：Claude 1.261201.19 兼容性记录
 
 对本地 `Claude_1.261201.19_apks.apk`（`com.anthropic.claude`，versionCode `26120119`）调用当前 Hook 编译输出中的 `findPrivacyTargets`，分别扫描默认与启用 Play Integrity 的路径。四个 wire 目标、DeviceReport 配置及统计头接口均唯一定位；可选路径继续唯一识别三个 SDK 入口和五个 token 载体。
@@ -30,11 +44,11 @@ Hook APK 与 WebUI 构建成功，模块 ZIP 的版本、安装脚本、后壳�
 
 实际 DEX 中，三个 SDK 入口各唯一命中，五个应用 token 载体均能按协议字段定位：
 
-| 样本 | Classic 申请 | Standard 预热 | Standard 请求 |
-| --- | --- | --- | --- |
-| Claude 26112019 | `dl0.d.a` | `dl0.l.a` | `dl0.o.b` |
-| Claude 26112419 | `n76.f.B` | `n76.p.B` | `n76.s.C` |
-| Duet 26112509 | `u60.d.a` | `u60.l.a` | `u60.q.b` |
+| 样本            | Classic 申请 | Standard 预热 | Standard 请求 |
+| --------------- | ------------ | ------------- | ------------- |
+| Claude 26112019 | `dl0.d.a`    | `dl0.l.a`     | `dl0.o.b`     |
+| Claude 26112419 | `n76.f.B`    | `n76.p.B`     | `n76.s.C`     |
+| Duet 26112509   | `u60.d.a`    | `u60.l.a`     | `u60.q.b`     |
 
 五个载体为 `VerifyGoogleMobileRequest`、`VerifyGoogleRequest`、`VerifyMagicLinkRequest`、`ClientAttestation` 与 `PurchaseAttestation`。静态签名确认 Classic／预热返回的 Task 有无参构造器及唯一的 `(Exception) -> void` 完成方法，异步请求有唯一完成源字段及 `(Exception) -> boolean` 方法。证据位于 `D:/project/apk-filter/artifacts/*-integrity-targets.txt` 与 `*-integrity-contracts.txt`。
 

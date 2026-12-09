@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.1.25 - 2026-12-09
+
+- 适配 Claude 1.261205.13（`26120513`）。Sift、Plaid、CCT、DeviceReport 配置和统计许可头继续按协议字段唯一定位，硬件报告仍为 26 项字段。
+- 修复可选 Play Integrity 拦截：预热接口参数变为 `long, int`，Classic 与预热返回抽象 Task。按 DEX 识别 TaskCompletionSource 及 Task 读取方法，完成失败任务后返回；保留此前实测 SDK 的具体 Task 契约，并正确解析基本类型参数。默认开关继续关闭。
+- Hook 改用固定发布密钥签名、不可调试的 release 构建，WebUI 提示升级到 **versionCode 21**。构建校验固定公开证书，私钥与密码保存在不跟踪的 `.signing/`；首次从 debug 签名迁移需要重装后壳，后续沿用同一发布密钥覆盖更新。模块仍为开发构建，真机验收状态保持原记录。
+- Xposed API 依赖切换到官方 Maven 仓库，修复原仓库 HTTP 522 导致的干净环境构建失败。
+- 新增 [APK 审查](docs/APK-1.261205.13.md)与[免 Root 可行性分析](docs/ROOTLESS.md)。免 Root 部分仅为分析，当前安装方式仍为 SukiSU Ultra + LSPosed。
+
+APK 定向回归先复现旧识别器的预热目标缺失，再验证修复；Hook 的 25 项 JVM 测试和 APK 构建通过。完整 WebUI 检查状态见[验证记录](docs/VERIFICATION.md)。目标手机未连接，进程注入、登录／支付及后台恢复待真机验收。
+
 ## 0.1.24 - 2026-12-03
 
 - 完成 Claude 1.261201.19（`26120119`）静态兼容检查。现有生产识别器唯一定位 Sift、Plaid、CCT、DeviceReport 配置、统计许可头，以及可选 Play Integrity 的三个 SDK 入口和五个 token 载体；原始 DEX 接口满足现有适配契约。

@@ -2,9 +2,9 @@
 
 面向 Claude Android 与 Claude Duet 的 SukiSU Ultra 模块与 LSPosed Hook，提供公网 IPv4 启动核验、应用内隐私替身配置和本地诊断日志。设置界面跟随系统明暗主题。
 
-**支持 `com.anthropic.claude` 与 `com.anthropic.aibo`** · 已对 Claude **1.261113.19 / 1.261117.19 / 1.261120.19 / 1.261124.19 / 1.261127.19 / 1.261201.19** 和 Claude Duet **1.261125.9** 完成 APK 接口静态检查。
+**支持 `com.anthropic.claude` 与 `com.anthropic.aibo`** · 已对 Claude **1.261113.19 / 1.261117.19 / 1.261120.19 / 1.261124.19 / 1.261127.19 / 1.261201.19 / 1.261205.13** 和 Claude Duet **1.261125.9** 完成 APK 接口静态检查。
 
-当前版本 **v0.1.24 / Hook versionCode 19** 完成 Claude **1.261201.19** 兼容性维护，Hook 沿用 v0.1.23 的后台恢复与统计许可 `refused` 策略。新版采集差异与接口证据见 [APK 审查](docs/APK-1.261201.19.md)。
+当前版本 **v0.1.25 / Hook versionCode 21** 适配 Claude **1.261205.13**，修复可选 Play Integrity 拦截对新版预热参数与抽象 Task 返回类型的识别。Hook 使用固定发布签名。该开关继续默认关闭；设备报告拦截、统计许可 `refused` 和出口核验沿用现有策略。接口证据见 [APK 审查](docs/APK-1.261205.13.md)。
 
 [下载 ZIP](https://github.com/chxcodepro/claude-privacy/releases) · [更新记录](CHANGELOG.zh.md) · [问题反馈](https://github.com/chxcodepro/claude-privacy/issues)
 
@@ -44,14 +44,14 @@
 
 ## 运行要求
 
-| 项目      | 要求                                                         |
-| --------- | ------------------------------------------------------------ |
-| Android   | Android 12L / API 32 及以上，满足 Hook APK 的最低 SDK 要求   |
-| Root      | SukiSU Ultra；为 `Claude Hook` 授予 Root 权限        |
-| Hook 框架 | LSPosed 已启用，将使用的 Claude／Claude Duet 加入后壳作用域 |
+| 项目      | 要求                                                                               |
+| --------- | ---------------------------------------------------------------------------------- |
+| Android   | Android 12L / API 32 及以上，满足 Hook APK 的最低 SDK 要求                         |
+| Root      | SukiSU Ultra；为 `Claude Hook` 授予 Root 权限                                      |
+| Hook 框架 | LSPosed 已启用，将使用的 Claude／Claude Duet 加入后壳作用域                        |
 | 应用      | 包名 `com.anthropic.claude` 或 `com.anthropic.aibo`，按当前 APK 的接口结构自动识别 |
-| 网络      | 手机应用级 VPN 或软路由；当前节点应可连接 `claude.ai:443`    |
-| 系统能力  | 内核支持 iptables `time` 匹配；设置页自动预检使用系统 `curl` |
+| 网络      | 手机应用级 VPN 或软路由；当前节点应可连接 `claude.ai:443`                          |
+| 系统能力  | 内核支持 iptables `time` 匹配；设置页自动预检使用系统 `curl`                       |
 
 已记录的真机环境为 OnePlus PJZ110。未来采集协议或原生路径变化仍需审计；已开启保护的接口识别缺失、歧义或字段契约错误时，模块锁定联网并记录原因。详细结果见[验证记录](docs/VERIFICATION.md)。
 
@@ -71,10 +71,10 @@
 
 1. 在模块设置中点击 **检查更新**，或从 [Releases](https://github.com/chxcodepro/claude-privacy/releases) 下载开发版 ZIP。
 2. 在 SukiSU Ultra 中覆盖安装模块并重启。
-3. 回到模块设置，按提示点击 **更新 Hook**。v0.1.24 沿用 Hook `versionCode` **19**，已安装该版本可直接使用；使用 Duet 时在 LSPosed 中补勾其作用域。
+3. 回到模块设置，按提示点击 **更新 Hook**，升级到 `versionCode` **21**；使用 Duet 时在 LSPosed 中补勾其作用域。首次从 debug 签名切换到固定发布签名时，先导出配置，再卸载并重装后壳，重新授予 Root 并启用 LSPosed 作用域，详见[签名迁移](docs/SIGNING.md)。
 4. 强制停止已运行的目标应用，再重新打开并完成核验。
 
-升级保留白名单和替身设置，配置文件位于 `/data/adb/claude_privacy/config.json`。后壳采用覆盖安装，保留其应用数据；更新后可复查 Root 授权和 LSPosed 作用域。
+升级保留白名单和替身设置，配置文件位于 `/data/adb/claude_privacy/config.json`。使用相同发布签名的后续版本可覆盖安装后壳，保留其应用数据；更新后可复查 Root 授权和 LSPosed 作用域。
 
 ## 迁移到新设备
 
@@ -127,7 +127,7 @@
 
 ## 从源码构建
 
-需要 **Node.js 24、Vite+、Android SDK 36、JDK 17+ 和 PowerShell**。
+需要 **Node.js 24、Vite+、Android SDK 36、JDK 17+ 和 PowerShell**。制作发布包还需从私有备份恢复项目根目录的 `.signing/`；仓库只保存公开证书，详见[发布签名](docs/SIGNING.md)。
 
 ```powershell
 git clone https://github.com/chxcodepro/claude-privacy.git
@@ -136,7 +136,7 @@ vp install
 ./scripts/package.ps1
 ```
 
-产物：`artifacts/claude-privacy-0.1.24-dev.zip`，包含 WebUI、Hook APK 和模块脚本。Hook APK 当前使用本机 debug 签名。
+产物：`artifacts/claude-privacy-0.1.25-dev.zip`，包含 WebUI、Hook APK 和模块脚本。打包脚本仅使用已签名、不可调试的 release Hook APK；签名前校验固定公开证书，缺少私钥或证书不匹配时构建失败。仅开发调试时可在 `hook` 目录运行 `./gradlew.bat :app:assembleDebug`，不需要发布密钥。
 
 ### 项目结构
 
@@ -154,6 +154,8 @@ WebUI 基于 VibeStart CLI 0.1.1 创建的 React SPA。模块布局参考 [Kerne
 ## 验证记录与反馈
 
 APK 接口识别与编码替换的定向检查及历史证据见[验证记录](docs/VERIFICATION.md)。Java 层网络拦截的覆盖范围有限，SDK 原生网络路径、WebView 实际页面以及登录、语音和推送等行为仍需目标设备验证。
+
+当前发行版仍需 Root 与 LSPosed；免 Root 的能力边界与改造方案见[免 Root 可行性分析](docs/ROOTLESS.md)。
 
 提交问题时请附模块版本、Hook 版本、Claude 版本、Android 系统版本、复现步骤及导出的诊断日志。请先检查附件，移除账号、密钥和其他个人信息。
 

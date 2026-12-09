@@ -1,7 +1,38 @@
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val releaseStore = rootProject.file("../.signing/claude-privacy-release.p12")
+val releaseProperties = rootProject.file("../.signing/release.properties")
+val releaseCertificate = rootProject.file("release-certificate.pem")
+val releaseAlias = "claude-privacy-release"
+val releasePassword = Properties().apply {
+    if (releaseProperties.isFile) releaseProperties.inputStream().use { load(it) }
+}.getProperty("storePassword")
+
+val verifyReleaseIdentity by tasks.registering {
+    doLast {
+        check(releaseStore.isFile && !releasePassword.isNullOrBlank() && releaseCertificate.isFile) {
+            "Release signing files missing. Restore .signing/ from backup; see docs/SIGNING.md."
+        }
+        val store = KeyStore.getInstance("PKCS12").apply {
+            releaseStore.inputStream().use { load(it, releasePassword.toCharArray()) }
+        }
+        val expected = releaseCertificate.inputStream().use {
+            CertificateFactory.getInstance("X.509").generateCertificate(it)
+        }
+        check(store.isKeyEntry(releaseAlias) && store.getCertificate(releaseAlias) == expected) {
+            "Release key does not match hook/release-certificate.pem. Restore the original signing key."
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseIdentity) }
 
 android {
     namespace = "dev.chx.claudeprivacy"
@@ -11,12 +42,26 @@ android {
         applicationId = "dev.chx.claudeprivacy"
         minSdk = 32
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.1.23"
+        versionCode = 21
+        versionName = "0.1.25"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = releaseStore
+            storeType = "PKCS12"
+            storePassword = releasePassword
+            keyAlias = releaseAlias
+            keyPassword = releasePassword
+        }
     }
 
     buildTypes {
-        getByName("release") { isMinifyEnabled = false }
+        getByName("release") {
+            isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     compileOptions {

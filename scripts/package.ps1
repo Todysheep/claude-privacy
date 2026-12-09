@@ -23,7 +23,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'WebUI build failed' }
     Push-Location (Join-Path $root 'hook')
     try {
-        & .\gradlew.bat :app:assembleDebug --console=plain
+        & .\gradlew.bat :app:assembleRelease --console=plain
         if ($LASTEXITCODE -ne 0) { throw 'Hook APK build failed' }
     } finally { Pop-Location }
 
@@ -31,7 +31,7 @@ try {
     if (Test-Path -LiteralPath $stageFull) { Remove-Item -LiteralPath $stageFull -Recurse -Force }
     Copy-Item -LiteralPath (Join-Path $root 'module') -Destination $stageFull -Recurse
     Copy-Item -LiteralPath (Join-Path $root 'apps\web\src\default-config.json') -Destination (Join-Path $stageFull 'default-config.json')
-    Copy-Item -LiteralPath (Join-Path $root 'hook\app\build\outputs\apk\debug\app-debug.apk') -Destination (Join-Path $stageFull 'hook.apk')
+    Copy-Item -LiteralPath (Join-Path $root 'hook\app\build\outputs\apk\release\app-release.apk') -Destination (Join-Path $stageFull 'hook.apk')
     Copy-Item -LiteralPath (Join-Path $root 'apps\web\dist') -Destination (Join-Path $stageFull 'webroot') -Recurse
     if (Test-Path -LiteralPath $artifact) { Remove-Item -LiteralPath $artifact -Force }
     Compress-Archive -Path (Join-Path $stageFull '*') -DestinationPath $artifact -CompressionLevel Optimal

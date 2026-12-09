@@ -6,16 +6,16 @@
 
 当前生产识别器 `findPrivacyTargets` 对新版 APK 唯一定位全部保护目标。协议字段与反射接口满足现有契约。模块 **v0.1.22** 发布本次兼容性记录与构建包，Hook 沿用 **v0.1.21 / versionCode 18**；已安装 v0.1.21 的用户可继续使用，升级模块时也无需更新后壳。
 
-| 保护目标 | 26112419 | 26112719 |
-| --- | --- | --- |
-| Sift 设备属性 | `j19.d` | `j21.f` |
-| Sift 应用状态 | `j19.b` | `j21.b` |
-| Plaid 设备元数据 | `DeviceMetadata$$serializer` | 同左 |
-| CCT 事件编码 | `m78.k` | `m80.k` |
-| DeviceReport 配置 | `h00.g` | `h02.h` |
-| Play Integrity Classic | `n76.f.B` | `n78.f.B` |
-| Play Integrity Standard 预热 | `n76.p.B` | `n78.p.B` |
-| Play Integrity Standard 请求 | `n76.s.C` | `n78.s.C` |
+| 保护目标                     | 26112419                     | 26112719  |
+| ---------------------------- | ---------------------------- | --------- |
+| Sift 设备属性                | `j19.d`                      | `j21.f`   |
+| Sift 应用状态                | `j19.b`                      | `j21.b`   |
+| Plaid 设备元数据             | `DeviceMetadata$$serializer` | 同左      |
+| CCT 事件编码                 | `m78.k`                      | `m80.k`   |
+| DeviceReport 配置            | `h00.g`                      | `h02.h`   |
+| Play Integrity Classic       | `n76.f.B`                    | `n78.f.B` |
+| Play Integrity Standard 预热 | `n76.p.B`                    | `n78.p.B` |
+| Play Integrity Standard 请求 | `n76.s.C`                    | `n78.s.C` |
 
 适配依据为协议名称、字段键和方法签名，混淆名称随版本移动。Sift 设备属性的 15 个字段、应用状态的 7 个字段及 Plaid 的 9 个字段与上一版逐项相同。原始 DEX 中，静态自类型单例、`serialize(encoder, Object)`、descriptor 的字段名／数量读取接口、结构编码入口及 CCT 字段描述符均满足现有 Hook 的匹配条件。
 
@@ -38,13 +38,13 @@
 
 ### Play Integrity token 载体
 
-| 协议 | 新版序列化器 |
-| --- | --- |
-| `VerifyGoogleMobileRequest` | `d03.c3` |
-| `VerifyGoogleRequest` | `d03.c5` |
-| `VerifyMagicLinkRequest` | `d03.c8` |
-| `ClientAttestation` | `d03.k` |
-| `PurchaseAttestation` | `d18.bd` |
+| 协议                        | 新版序列化器 |
+| --------------------------- | ------------ |
+| `VerifyGoogleMobileRequest` | `d03.c3`     |
+| `VerifyGoogleRequest`       | `d03.c5`     |
+| `VerifyMagicLinkRequest`    | `d03.c8`     |
+| `ClientAttestation`         | `d03.k`      |
+| `PurchaseAttestation`       | `d18.bd`     |
 
 Classic 和预热返回 `n46.r`，保留无参构造器与唯一 `(Exception) -> void` 完成方法。Standard 请求类 `n78.s` 的完成源为 `n46.k`，保留 `(Exception) -> boolean` 完成方法。现有可选拦截继续按字段名省略 token，保留 OAuth token 与错误字段。
 
