@@ -41,7 +41,7 @@ catalog:
   kernelsu: 3.3.0
 
 overrides:
-  vite@*: 'catalog:'
+  vite@*: "catalog:"
 
 allowBuilds:
   esbuild: false
@@ -50,4 +50,4 @@ peerDependencyRules:
   allowAny:
     - vite
   allowedVersions:
-    vite: '*'
+    vite: "*"

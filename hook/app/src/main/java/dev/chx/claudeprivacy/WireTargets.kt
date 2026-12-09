@@ -4,6 +4,7 @@ import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
 import java.io.File
@@ -16,17 +17,21 @@ internal enum class WireTarget(val markers: Set<String>) {
     CCT(setOf("eventTimeMs", "eventUptimeMs", "networkConnectionInfo")),
 }
 
-internal enum class IntegrityCall(val marker: String, val argumentCount: Int) {
-    CLASSIC("requestIntegrityToken(%s)", 1),
-    PREPARE("warmUpIntegrityToken(%s)", 1),
-    STANDARD("requestExpressIntegrityToken(%s, %s, %s)", 0);
+internal enum class IntegrityCall(val marker: String) {
+    CLASSIC("requestIntegrityToken(%s)"),
+    PREPARE("warmUpIntegrityToken(%s)"),
+    STANDARD("requestExpressIntegrityToken(%s, %s, %s)");
 
     fun matches(method: Method) = method.accessFlags and 0x8 == 0 &&
-        !method.name.startsWith("<") && method.parameterTypes.size == argumentCount &&
-        if (this == STANDARD) method.returnType == "V" else method.returnType.startsWith("L")
+        !method.name.startsWith("<") &&
+        if (this == STANDARD) method.parameterTypes.isEmpty() && method.returnType == "V"
+        else method.returnType.startsWith("L")
 }
 
-internal data class IntegrityMethod(val owner: String, val name: String, val parameters: List<String>)
+internal data class IntegrityTaskFactory(val owner: String, val accessor: String?)
+internal data class IntegrityMethod(
+    val owner: String, val name: String, val parameters: List<String>, val taskFactory: IntegrityTaskFactory?,
+)
 internal data class AnalyticsHeaderMethod(val owner: String, val name: String)
 internal data class PrivacyTargets(
     val wire: Map<WireTarget, String>,
@@ -39,12 +44,33 @@ internal data class PrivacyTargets(
 private fun dexStrings(method: Method): Set<String> = (method.implementation?.instructions?.asSequence() ?: emptySequence())
     .filterIsInstance<ReferenceInstruction>().mapNotNull { (it.reference as? StringReference)?.string }.toSet()
 
+private fun integrityMethod(owner: String, method: Method, call: IntegrityCall, taskFactories: Set<String>): IntegrityMethod {
+    fun className(type: String) = type.removeSurrounding("L", ";").replace('/', '.')
+    val factory = if (call == IntegrityCall.STANDARD) null
+    // Verified older APKs expose a constructible Task; SDK 1.6 exposes an abstract Task through a source.
+    else if (method.returnType in taskFactories) IntegrityTaskFactory(className(method.returnType), null)
+    else {
+        val instructions = checkNotNull(method.implementation).instructions.toList()
+        val constructed = instructions.filter { it.opcode == Opcode.NEW_INSTANCE }
+            .filterIsInstance<ReferenceInstruction>().mapNotNull { (it.reference as? TypeReference)?.type }.toSet()
+        val sources = instructions.filter { it.opcode == Opcode.INVOKE_VIRTUAL || it.opcode == Opcode.INVOKE_VIRTUAL_RANGE }
+            .filterIsInstance<ReferenceInstruction>().mapNotNull { it.reference as? MethodReference }
+            .filter { it.definingClass in constructed && it.definingClass in taskFactories &&
+                it.parameterTypes.isEmpty() && it.returnType == method.returnType }
+            .map { IntegrityTaskFactory(className(it.definingClass), it.name) }.toSet()
+        if (sources.size != 1) throw WireContractException("Play Integrity task factory missing or ambiguous")
+        sources.single()
+    }
+    return IntegrityMethod(owner, method.name, method.parameterTypes.map(CharSequence::toString), factory)
+}
+
 internal fun findPrivacyTargets(apks: List<File>, required: Set<WireTarget>, blockIntegrity: Boolean = false): PrivacyTargets {
     val matches = required.associateWith { mutableSetOf<String>() }
     val reportProtocol = "com.anthropic.claude.devicereport.DeviceReportConfig"
     val reportMarkers = setOf(reportProtocol, "sign_up", "sign_in", "purchase")
     val reportConfigs = mutableSetOf<String>()
-    val integrityCalls = if (blockIntegrity) IntegrityCall.entries.associateWith { mutableSetOf<IntegrityMethod>() } else emptyMap()
+    val integrityCalls = if (blockIntegrity) IntegrityCall.entries.associateWith { mutableSetOf<Pair<String, Method>>() } else emptyMap()
+    val taskFactories = mutableSetOf<String>()
     val integrityCarriers = mutableMapOf<String, Set<String>>()
     val analyticsHeaders = mutableSetOf<AnalyticsHeaderMethod>()
     for (apk in apks.distinct()) ZipFile(apk).use { zip ->
@@ -54,6 +80,11 @@ internal fun findPrivacyTargets(apks: List<File>, required: Set<WireTarget>, blo
             val scanAnalytics = dex.stringReferences.any { it.string == CLIENT_ANALYTICS_HEADER }
             for (type in dex.classes) {
                 val methods = type.methods.toList()
+                if (blockIntegrity && type.accessFlags and 0x400 == 0 &&
+                    methods.any { it.name == "<init>" && it.parameterTypes.isEmpty() } &&
+                    methods.count { it.accessFlags and 0x8 == 0 && it.returnType == "V" &&
+                        it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/Exception;") } == 1
+                ) taskFactories.add(type.type)
                 val name = type.type.removeSurrounding("L", ";").replace('/', '.')
                 val serializer = methods.any { it.name == "getDescriptor" && it.parameterTypes.isEmpty() }
                 val strings = methods.asSequence().filter {
@@ -91,7 +122,7 @@ internal fun findPrivacyTargets(apks: List<File>, required: Set<WireTarget>, blo
                     }
                     if (blockIntegrity) {
                         for (call in candidates) if (call.marker in literals) {
-                            integrityCalls.getValue(call).add(IntegrityMethod(name, method.name, method.parameterTypes.map(CharSequence::toString)))
+                            integrityCalls.getValue(call).add(name to method)
                         }
                     }
                 }
@@ -106,7 +137,8 @@ internal fun findPrivacyTargets(apks: List<File>, required: Set<WireTarget>, blo
     if (reportConfigs.size > 1) throw WireContractException("Ambiguous device report configuration")
     val calls = integrityCalls.mapValues { (call, candidates) ->
         if (candidates.size != 1) throw WireContractException("Play Integrity interface missing or ambiguous: ${call.name}")
-        candidates.single()
+        val (owner, method) = candidates.single()
+        integrityMethod(owner, method, call, taskFactories)
     }
     if (blockIntegrity && integrityCarriers.isEmpty()) throw WireContractException("Play Integrity token carriers missing")
     if (analyticsHeaders.size > 1) throw WireContractException("Ambiguous client analytics header interface")

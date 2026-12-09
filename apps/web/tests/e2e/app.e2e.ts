@@ -5,19 +5,24 @@ const visit = async (page: Page, path: string) => {
   await page.goto(path, { waitUntil: "networkidle" });
 };
 
-test("the home page names the stack", async ({ page }) => {
+test("the home page names the module and shows first setup", async ({ page }) => {
   await visit(page, "/");
 
-  await expect(page.getByText("on Vite+.")).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Claude Hook", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "安装后壳" })).toBeVisible();
 });
 
-test("the dark theme survives a reload", async ({ page }) => {
+test("the theme follows the system before and after a reload", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
   await visit(page, "/");
 
-  await page.getByRole("button", { name: "Toggle theme" }).click();
-  await page.getByRole("menuitemradio", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
 
   await page.reload({ waitUntil: "networkidle" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
 });

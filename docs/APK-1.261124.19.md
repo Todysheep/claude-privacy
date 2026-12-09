@@ -6,18 +6,18 @@
 
 新版增加 `com.anthropic.claude.devicereport.DeviceFacts`，其序列化器 `h00.c` 声明 26 个可选字段。采集器读取实际硬件、系统文件和 Android API，再按服务端请求的字段集合组成报告。
 
-| 类别 | 字段 |
-| --- | --- |
-| Android 版本 | `sdk_int` |
-| CPU | `cpu_parts`、`cpu_features`、`cpu_cores`、`cpu_max_freqs_khz` |
-| GPU | `gles_vendor`、`gles_renderer` |
-| 多媒体与传感器 | `codec_names_sha256`、`sensor_names_sha256` |
-| 显示设备 | `display_product`、`display_modes` |
-| 内核与内存 | `kernel_release`、`total_ram_mb` |
-| SoC | `soc_manufacturer`、`soc_model` |
-| 设备与构建 | `build_model`、`build_device`、`build_manufacturer`、`build_brand`、`build_hardware`、`build_type`、`build_tags` |
-| 系统分区与 ABI | `partition_builds`、`supported_abis` |
-| 设备形态 | `feature_pc`、`feature_chromeos` |
+| 类别           | 字段                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Android 版本   | `sdk_int`                                                                                                        |
+| CPU            | `cpu_parts`、`cpu_features`、`cpu_cores`、`cpu_max_freqs_khz`                                                    |
+| GPU            | `gles_vendor`、`gles_renderer`                                                                                   |
+| 多媒体与传感器 | `codec_names_sha256`、`sensor_names_sha256`                                                                      |
+| 显示设备       | `display_product`、`display_modes`                                                                               |
+| 内核与内存     | `kernel_release`、`total_ram_mb`                                                                                 |
+| SoC            | `soc_manufacturer`、`soc_model`                                                                                  |
+| 设备与构建     | `build_model`、`build_device`、`build_manufacturer`、`build_brand`、`build_hardware`、`build_type`、`build_tags` |
+| 系统分区与 ABI | `partition_builds`、`supported_abis`                                                                             |
+| 设备形态       | `feature_pc`、`feature_chromeos`                                                                                 |
 
 `d41.q` 中可见 `/proc/cpuinfo`、CPU 最高频率 sysfs、OpenGL vendor/renderer、媒体编解码器列表、传感器名称与厂商、显示模式、`Os.uname()`、总内存及分区构建信息的读取。传感器摘要由排序后的「名称｜厂商」列表计算；硬件摘要可用于跨次访问的设备匹配。
 
@@ -47,13 +47,13 @@ v0.1.18 在该配置的反序列化出口强制恢复 `false / off / false`。DE
 - IP 沿用目标应用自身的 `claude.ai/cdn-cgi/trace` IPv4 核验、允许列表、地区判定、IPv6 拒绝、前后台与网络变化重新核验，以及进程租约到期回收。公网出口由应用的实际网络路由决定。
 - Sift 本机地址与 CCT 网络元数据的替换继续按原开关启用。新版四个原有协议目标均各自唯一命中，字段键集合与 26112019 相同。
 
-| 目标 | Claude 26112419 | Duet 26112509 |
-| --- | --- | --- |
-| Sift 设备属性 | `j19.d` | `ju.d` |
-| Sift 应用状态 | `j19.b` | `ju.a` |
-| Plaid | `DeviceMetadata$$serializer` | 样本未包含 |
-| CCT | `m78.k` | `d40.h` |
-| 新设备报告配置 | `h00.g` | 样本未包含 |
+| 目标           | Claude 26112419              | Duet 26112509 |
+| -------------- | ---------------------------- | ------------- |
+| Sift 设备属性  | `j19.d`                      | `ju.d`        |
+| Sift 应用状态  | `j19.b`                      | `ju.a`        |
+| Plaid          | `DeviceMetadata$$serializer` | 样本未包含    |
+| CCT            | `m78.k`                      | `d40.h`       |
+| 新设备报告配置 | `h00.g`                      | 样本未包含    |
 
 Duet 的 Sift 方法分别混淆为 `a()`、`b(encoder, Object)`。模块通过 descriptor 与编码接口的签名定位，避免绑定方法名。
 

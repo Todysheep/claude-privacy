@@ -6,17 +6,17 @@
 
 当前生产识别器 `findPrivacyTargets` 在默认配置与启用可选 Play Integrity 拦截时，均唯一定位所需保护目标。原始 DEX 的方法签名、字段和编码接口满足现有契约。模块 **v0.1.24** 发布本次兼容性记录与构建包；Hook 沿用 **v0.1.23 / versionCode 19**，已安装该版本可直接使用。
 
-| 保护目标 | 26112719 | 26120119 |
-| --- | --- | --- |
-| Sift 设备属性 | `j21.f` | `j55.f` |
-| Sift 应用状态 | `j21.b` | `j55.b` |
-| Plaid 设备元数据 | `DeviceMetadata$$serializer` | 同左 |
-| CCT 事件编码 | `m80.k` | `n17.k` |
-| DeviceReport 配置 | `h02.h` | `h12.j` |
-| 统计许可头写入 | `h85.l.H(String, String)` | `i10.m.H(String, String)` |
-| Play Integrity Classic | `n78.f.B` | `o15.f.B` |
-| Play Integrity Standard 预热 | `n78.p.B` | `o15.p.B` |
-| Play Integrity Standard 请求 | `n78.s.C` | `o15.t.C` |
+| 保护目标                     | 26112719                     | 26120119                  |
+| ---------------------------- | ---------------------------- | ------------------------- |
+| Sift 设备属性                | `j21.f`                      | `j55.f`                   |
+| Sift 应用状态                | `j21.b`                      | `j55.b`                   |
+| Plaid 设备元数据             | `DeviceMetadata$$serializer` | 同左                      |
+| CCT 事件编码                 | `m80.k`                      | `n17.k`                   |
+| DeviceReport 配置            | `h02.h`                      | `h12.j`                   |
+| 统计许可头写入               | `h85.l.H(String, String)`    | `i10.m.H(String, String)` |
+| Play Integrity Classic       | `n78.f.B`                    | `o15.f.B`                 |
+| Play Integrity Standard 预热 | `n78.p.B`                    | `o15.p.B`                 |
+| Play Integrity Standard 请求 | `n78.s.C`                    | `o15.t.C`                 |
 
 Sift 设备属性的 15 个字段、应用状态的 7 个字段，以及 Plaid 的 9 个字段保持一致。序列化器保留静态自类型单例、`getDescriptor()` 和 `serialize(encoder, Object)`。descriptor 的字段名／数量读取方法、结构编码入口、CCT 上下文及字段描述符继续满足适配条件。
 
@@ -39,13 +39,13 @@ Sift 设备属性的 15 个字段、应用状态的 7 个字段，以及 Plaid �
 
 ### Play Integrity token 载体
 
-| 协议 | 新版序列化器 |
-| --- | --- |
-| `VerifyGoogleMobileRequest` | `d07.c2` |
-| `VerifyGoogleRequest` | `d07.c4` |
-| `VerifyMagicLinkRequest` | `d07.c7` |
-| `ClientAttestation` | `d07.k` |
-| `PurchaseAttestation` | `d22.bf` |
+| 协议                        | 新版序列化器 |
+| --------------------------- | ------------ |
+| `VerifyGoogleMobileRequest` | `d07.c2`     |
+| `VerifyGoogleRequest`       | `d07.c4`     |
+| `VerifyMagicLinkRequest`    | `d07.c7`     |
+| `ClientAttestation`         | `d07.k`      |
+| `PurchaseAttestation`       | `d22.bf`     |
 
 Classic 和预热返回 `n83.q`，保留无参构造器及唯一 `(Exception) -> void` 失败完成方法。Standard 请求类 `o15.t` 保留完成源字段 `n83.k`，该类有唯一 `(Exception) -> boolean` 完成方法。现有可选拦截继续按字段名省略 token，保留 OAuth token 与错误字段。
 
