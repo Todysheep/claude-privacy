@@ -1,0 +1,251 @@
+import { useState } from "react";
+
+import { Button } from "@claude-privacy/ui/components/button";
+import { Input } from "@claude-privacy/ui/components/input";
+import { Switch } from "@claude-privacy/ui/components/switch";
+
+import { mergeClaudeDraft, regionPresets, type ClaudeProtection } from "#src/claude-protection.ts";
+import { CollectionReportPanel } from "#src/components/collection-report-panel.tsx";
+import { parseConfig, type PrivacyConfig } from "#src/privacy-config.ts";
+
+interface Props {
+  config: PrivacyConfig;
+  disabled: boolean;
+  hookReady: boolean;
+  onSave: (next: PrivacyConfig) => Promise<boolean>;
+}
+const selectClass =
+  "border-input bg-background focus-visible:ring-ring min-h-10 w-full rounded-md border px-3 text-sm outline-none focus-visible:ring-2";
+const toggles = [
+  ["nearby", "隐藏 Wi-Fi 与蓝牙", "隐藏真实扫描、配对与连接设备；使用固定的 Wi-Fi 替身身份。"],
+  ["sensors", "限制传感器", "不返回传感器列表或实时采样，可能影响依赖传感器的功能。"],
+  ["vpn", "隐藏 VPN 视图", "调整 Android 网络 API 的 VPN 标记与隧道接口列表；不改变实际路由。"],
+  ["deviceTools", "保护设备诊断采集", "隐藏应用列表与使用情况，返回正常热状态；不改变实际权限。"],
+] as const;
+
+export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: Props) {
+  const [draft, setDraft] = useState(config);
+  const [saved, setSaved] = useState(config);
+  const [preset, setPreset] = useState("");
+  const [error, setError] = useState("");
+  // Other sections save independently; retain this form's edits and accept their saved fields.
+  if (saved !== config) {
+    const next = mergeClaudeDraft(draft, saved, config);
+    setSaved(config);
+    setDraft(next);
+    if (JSON.stringify(next) === JSON.stringify(config)) {
+      setPreset("");
+      setError("");
+    }
+  }
+  const protection = draft.claudeProtection;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(config);
+  function update(next: Partial<ClaudeProtection>) {
+    setDraft({ ...draft, claudeProtection: { ...protection, ...next } });
+    setError("");
+  }
+  async function submit() {
+    try {
+      const next = parseConfig(draft);
+      if (!(await onSave(next))) setError("保存失败，请重试。");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Claude 保护设置无效");
+    }
+  }
+  return (
+    <>
+      <section
+        aria-labelledby="claude-protection-title"
+        className="border-border grid gap-5 border-t pt-7"
+      >
+        <div className="grid gap-2">
+          <h2 id="claude-protection-title" className="text-base font-semibold tracking-tight">
+            Claude 环境与采集保护
+          </h2>
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            仅用于 Claude。保存后完全关闭并重开应用；关闭环境开关并重启后恢复系统读取。出口仍须通过
+            IPv4 白名单核验。
+          </p>
+        </div>
+        <form
+          aria-label="Claude 保护配置"
+          className="grid gap-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="grid gap-2">
+            <label htmlFor="collection-mode" className="text-sm font-medium">
+              采集保镖模式
+            </label>
+            <select
+              className={selectClass}
+              id="collection-mode"
+              value={protection.mode}
+              disabled={disabled}
+              onChange={(event) => {
+                const mode = event.target.value;
+                if (mode === "off" || mode === "observe" || mode === "block") update({ mode });
+              }}
+            >
+              <option value="off">关闭监测</option>
+              <option value="observe">观察 · 记录未知信号</option>
+              <option value="block">熔断 · 未知信号先断网并结束进程</option>
+            </select>
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              {protection.mode === "block"
+                ? "未信任的未知读取会立即收回联网并结束 Claude。应用更新可能引入新信号，可在台账中核对后信任，或改回观察模式。"
+                : protection.mode === "observe"
+                  ? "记录设置、系统属性、遥测元数据和动态代码加载，不因未知读取结束应用。"
+                  : "停止记录采集信号；环境保护和出口核验仍按各自设置工作。"}
+            </p>
+          </div>
+          <div className="grid gap-2">
+            <label htmlFor="claude-region" className="text-sm font-medium">
+              地区预设
+            </label>
+            <select
+              className={selectClass}
+              id="claude-region"
+              value={preset}
+              disabled={disabled}
+              onChange={(event) => {
+                const name = event.target.value;
+                const region = regionPresets.find((item) => item.name === name);
+                setPreset(name);
+                if (!region) return;
+                setDraft({
+                  ...draft,
+                  timezoneMode: "manual",
+                  timezone: region.timezone,
+                  language: region.language,
+                  values: {
+                    ...draft.values,
+                    carrierName: "",
+                    simCountry: region.country,
+                    networkCountry: region.country,
+                  },
+                  spoof: { ...draft.spoof, timezone: true, language: true, carrier: true },
+                  claudeProtection: {
+                    ...protection,
+                    location: {
+                      enabled: true,
+                      latitude: region.latitude,
+                      longitude: region.longitude,
+                    },
+                  },
+                });
+              }}
+            >
+              <option value="">自定义 / 当前设置</option>
+              {regionPresets.map((region) => (
+                <option key={region.name} value={region.name}>
+                  {region.name}
+                </option>
+              ))}
+            </select>
+            {preset && (
+              <p className="text-muted-foreground text-sm">
+                保存后同时使用 {draft.timezone}、{draft.language} 和{" "}
+                {draft.values.simCountry.toUpperCase()} 国家代码。预设不会更换网络出口。
+              </p>
+            )}
+          </div>
+          <div className="grid gap-3">
+            <div className="flex items-center justify-between gap-4">
+              <span id="location-label" className="text-sm font-medium">
+                模拟定位
+              </span>
+              <Switch
+                aria-labelledby="location-label"
+                checked={protection.location.enabled}
+                disabled={disabled}
+                onCheckedChange={(enabled) =>
+                  update({ location: { ...protection.location, enabled } })
+                }
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {(["latitude", "longitude"] as const).map((key) => (
+                <div className="grid gap-1.5" key={key}>
+                  <label htmlFor={`claude-${key}`} className="text-sm">
+                    {key === "latitude" ? "纬度" : "经度"}
+                  </label>
+                  <Input
+                    id={`claude-${key}`}
+                    type="number"
+                    step="any"
+                    min={key === "latitude" ? -90 : -180}
+                    max={key === "latitude" ? 90 : 180}
+                    disabled={disabled}
+                    value={Number.isNaN(protection.location[key]) ? "" : protection.location[key]}
+                    onChange={(event) =>
+                      update({
+                        location: {
+                          ...protection.location,
+                          [key]: event.target.value === "" ? NaN : Number(event.target.value),
+                        },
+                      })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              不读取真实位置，不授予定位权限。只有粗略定位权限时返回至少 3 km
+              精度；尚未授权时仍拒绝访问。
+            </p>
+          </div>
+          <div className="divide-border divide-y">
+            {toggles.map(([key, label, description]) => (
+              <div className="flex items-start justify-between gap-4 py-3" key={key}>
+                <div className="grid gap-1.5">
+                  <label htmlFor={`claude-${key}`} className="text-sm font-medium">
+                    {label}
+                  </label>
+                  <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
+                </div>
+                <Switch
+                  id={`claude-${key}`}
+                  className="mt-0.5 shrink-0"
+                  checked={protection[key]}
+                  disabled={disabled}
+                  onCheckedChange={(checked) => update({ [key]: checked })}
+                />
+              </div>
+            ))}
+          </div>
+          {error && (
+            <p role="alert" className="text-destructive break-words text-sm">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={disabled || !dirty}>
+              保存 Claude 保护
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={disabled || !dirty}
+              onClick={() => {
+                setDraft(config);
+                setPreset("");
+                setError("");
+              }}
+            >
+              放弃修改
+            </Button>
+          </div>
+        </form>
+      </section>
+      <CollectionReportPanel
+        config={config}
+        disabled={disabled}
+        hookReady={hookReady}
+        onSave={onSave}
+      />
+    </>
+  );
+}

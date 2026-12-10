@@ -1,5 +1,6 @@
 import { exec } from "kernelsu";
 
+import { parseCollectionReport, type CollectionReport } from "./collection-report";
 import { updateDownload } from "./module-update";
 import {
   defaultConfig,
@@ -36,7 +37,21 @@ export interface GateStatus {
   revision?: number;
 }
 
-export const requiredHookVersion = 21;
+export const requiredHookVersion = 22;
+
+export async function readCollectionReport(clear = false): Promise<CollectionReport> {
+  if (import.meta.env.DEV && !("ksu" in globalThis))
+    throw new Error("浏览器预览无法读取原生台账，请在手机模块 WebUI 中查看。");
+  const raw = await command(clear ? "collection-clear" : "collection-report");
+  if (raw.length > 524288) throw new Error("Claude 台账响应过大");
+  return parseCollectionReport(JSON.parse(raw) as unknown);
+}
+
+export async function exportCollectionReport(): Promise<void> {
+  if (import.meta.env.DEV && !("ksu" in globalThis))
+    throw new Error("请在手机模块 WebUI 中导出 Markdown 报表。");
+  await command("export-report");
+}
 
 export function statusForAllowlist(allowedIps: readonly string[], status: GateStatus): GateStatus {
   const containsObservedIp = status.ip !== undefined && allowedIps.includes(status.ip);

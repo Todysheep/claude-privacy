@@ -26,3 +26,13 @@ check 'Result: Bundle[{result=0}]' 0 ''
 check 'Result: Bundle[{}]' 1 '空响应'
 check 'Result: Bundle[{detail=su unavailable, error=su_unavailable}]' 1 '授权 Claude Hook'
 check 'Result: Bundle[{result=01}]' 1 '检查失败'
+
+# Android's Bundle printer wraps the JSON result in an additional brace pair.
+for operation in collection-report collection-clear; do
+  expected='{"schemaVersion":1,"sessions":[],"events":[]}'
+  actual=$(CONTENT_REPLY="Result: Bundle[{result=$expected}]" sh "$work/bin/control.sh" "$operation")
+  [ "$actual" = "$expected" ] || { echo 'Collection report lost its JSON boundary' >&2; exit 1; }
+  if CONTENT_REPLY='Result: Bundle[{}]' sh "$work/bin/control.sh" "$operation" >/dev/null 2>&1; then
+    echo 'Empty native collection response was accepted' >&2; exit 1
+  fi
+done

@@ -198,7 +198,7 @@ stop_watching() {
 case "$action" in
   block)
     reason=${3:-blocked}
-    case "$reason" in boot|startup|probe_failed|no_allowed_ips|ip_denied|mainland_ip|ip_region_unknown|watchdog_unavailable|network_changed|background|unsupported_version|hook_failed|blocked) ;; *) reason=blocked ;; esac
+    case "$reason" in boot|startup|probe_failed|no_allowed_ips|ip_denied|mainland_ip|ip_region_unknown|watchdog_unavailable|network_changed|background|unsupported_version|hook_failed|collection_blocked|blocked) ;; *) reason=blocked ;; esac
     close_access "$reason"
     ;;
   probe)

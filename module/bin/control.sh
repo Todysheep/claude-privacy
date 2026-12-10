@@ -128,6 +128,23 @@ case "${1:-}" in
   diagnostics)
     sh "$MODDIR/bin/diagnostics.sh" export
     ;;
+  collection-report|collection-clear)
+    current_user
+    output=$(content call --user "$user" --uri content://dev.chx.claudeprivacy.bridge --method "$1" 2>&1) || {
+      echo '读取 Claude 台账失败，请检查 Hook 版本和 Root 授权。' >&2; exit 1;
+    }
+    case "$output" in
+      'Result: Bundle[{result='*'}]') printf '%s\n' "$output" | sed 's/^Result: Bundle\[{result=//; s/}\]$//' ;;
+      *) echo '台账返回格式异常，请更新 Hook 后重试。' >&2; exit 1 ;;
+    esac
+    ;;
+  export-report)
+    current_user
+    output=$(am start --user "$user" -n dev.chx.claudeprivacy/.ExportDiagnosticsActivity --es format markdown 2>&1) || {
+      echo '报表导出界面启动失败，请更新 Hook 后重试。' >&2; exit 1;
+    }
+    case "$output" in *Error:*|*Exception*) echo '报表导出界面启动失败，请更新 Hook 后重试。' >&2; exit 1 ;; esac
+    ;;
   export-diagnostics)
     current_user
     version=$(pm list packages --user "$user" --show-versioncode dev.chx.claudeprivacy | sed -n 's/^package:dev\.chx\.claudeprivacy versionCode://p' | head -n 1)
@@ -176,7 +193,7 @@ case "${1:-}" in
     am start --user current -a android.intent.action.VIEW -d "https://github.com/chxcodepro/claude-privacy/releases/download/v$version/claude-privacy-$version-dev.zip"
     ;;
   *)
-    echo 'Usage: control.sh get|defaults|set BASE64|report BASE64|import-config BASE64|export-config|import-config-file|status|lookup-ip|release|hook-status|watch-status|watch-start|diagnostics|export-diagnostics|install-hook|diagnose-hook|more|download-update VERSION' >&2
+    echo 'Usage: control.sh get|defaults|set BASE64|report BASE64|import-config BASE64|export-config|import-config-file|status|lookup-ip|release|hook-status|watch-status|watch-start|diagnostics|export-diagnostics|collection-report|collection-clear|export-report|install-hook|diagnose-hook|more|download-update VERSION' >&2
     exit 2
     ;;
 esac

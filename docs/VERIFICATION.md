@@ -2,6 +2,18 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.2.0：Claude 采集保镖、环境保护和台账
+
+`vp run ready` 通过：格式、lint、类型检查、16 项前端单元测试、8 项 Chromium E2E 和生产构建。新增旅程覆盖地区预设、熔断模式、保护开关保存／重载、关闭恢复，以及保存其他区域时保留未提交的保护草稿且不覆盖已保存语言。已有 E2E 断言没有修改或放宽。
+
+Hook debug / release 各 32 项 JVM 测试通过，均无跳过；实际 `Claude_1.261205.13_apks.apk` 参与既有协议契约测试。新增逻辑检查未知信号的模式与信任、定位网格边界、稳定 Wi-Fi 替身、旧配置与非法值、报表脱敏及断网／记录／退出的异常顺序。发布 APK 使用固定证书，`:app:assembleRelease` 与 `scripts/package.ps1` 通过。
+
+`scripts/check-hook-health.sh` 验证 Android `content call` 的台账 JSON 包装与空响应拒绝；`scripts/check-diagnostics.sh` 的原有脱敏与轮转检查通过。`git diff --check` 通过。检查过程和输出位于项目内 `artifacts/ready-validation.txt`、`protection-release-validation.txt`、`package-validation.txt`。测试缓存、Gradle 用户目录、Android 用户目录和临时文件均使用项目内路径。
+
+以 1280 px 与 390 px 视口检查新增表单和台账预览空状态。独立界面复核发现的草稿丢失、信任保存失败无局部反馈两项已修正并复核；原生台账内容、信任／撤销、文件导出没有伪造运行数据来替代验收。
+
+用户本次明确暂缓测试机验证。新增 Android Hook 的实际注入、OEM API 差异、定位权限／回调、蓝牙和传感器业务影响、SQLite 跨进程读写、熔断真实断网、系统文件选择器，以及登录／语音／支付仍待真机检查。当前环境保护为 Java / Android API 层，覆盖边界见 [Claude 保护说明](CLAUDE-PROTECTION.md)。
+
 ## v0.1.25：Claude 1.261205.13 适配
 
 对项目内 `Claude_1.261205.13_apks.apk` 调用生产识别器。旧代码的实际 APK 测试先复现 `PREPARE` 缺失；抽象 Task 和 `long / int` 参数两项 JVM 回归也先失败再通过。修复后的默认路径唯一识别四个 wire 目标、DeviceReport 配置与统计许可头，可选路径唯一识别三个 Integrity SDK 入口和五个 token 载体。详细签名、硬件报告门禁与样本摘要见 [APK 审查](APK-1.261205.13.md)。本次未取得上一版原始 APK，旧版本兼容依据为既有静态记录和具体 Task 回归用例。

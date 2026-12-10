@@ -20,6 +20,15 @@
     "screenWidth": 1080,
     "screenHeight": 2400
   },
+  "claudeProtection": {
+    "mode": "observe",
+    "trustedSignals": [],
+    "location": { "enabled": false, "latitude": 37.7749, "longitude": -122.4194 },
+    "nearby": false,
+    "sensors": false,
+    "vpn": false,
+    "deviceTools": true
+  },
   "spoof": {
     "timezone": true,
     "language": true,

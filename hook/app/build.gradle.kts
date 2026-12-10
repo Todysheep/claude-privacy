@@ -42,8 +42,8 @@ android {
         applicationId = "dev.chx.claudeprivacy"
         minSdk = 32
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.1.25"
+        versionCode = 22
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -78,4 +78,5 @@ dependencies {
     implementation("com.android.tools.smali:smali-dexlib2:3.0.10")
     testImplementation("junit:junit:4.13.2")
     testImplementation("de.robv.android.xposed:api:82")
+    testImplementation("org.json:json:20260814")
 }

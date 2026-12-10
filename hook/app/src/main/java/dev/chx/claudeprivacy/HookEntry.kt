@@ -631,6 +631,23 @@ class HookEntry : IXposedHookLoadPackage {
             config.optString("language", "en-US"), TimeZone.getDefault().id
         ).also { it.install() }
         logNativeReadback(context, config)
+        if (target == TargetApp.CLAUDE) ProtectionScope.inside {
+            val protection = ProtectionConfig.fromConfig(config)
+            val reporter = CollectionReporter(context)
+            val environment = EnvironmentHooks(context, lpparam.classLoader, protection, values, reporter)
+                .install(spoof.optBoolean("root"))
+            val collection = CollectionHooks(context, protection, reporter) { record ->
+                exiting.set(true)
+                cancelAssessment()
+                enforceCollectionBlock(
+                    revoke = { bridge(context, "block", "collection_blocked") },
+                    record = record,
+                    exit = { android.os.Process.killProcess(android.os.Process.myPid()) },
+                    onFailure = { DiagnosticEvents.record("collection_block_failed") },
+                )
+            }.install(lpparam.classLoader)
+            reporter.start(protection, environment + collection)
+        }
     }
 
     private fun audit(name: String, readback: () -> Boolean) {
