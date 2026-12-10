@@ -28,8 +28,13 @@ class ExportDiagnosticsActivity : Activity() {
         Toast.makeText(this, "正在生成诊断日志…", Toast.LENGTH_SHORT).show()
         Thread {
             val result = runCatching {
-                val file = File.createTempFile("diagnostics-", ".txt", cacheDir)
+                val markdown = intent.getStringExtra("format") == "markdown"
+                val file = File.createTempFile("diagnostics-", if (markdown) ".md" else ".txt", cacheDir)
                 report = file
+                if (markdown) {
+                    CollectionLedger(this).use { ledger -> file.writeText(collectionMarkdown(ledger.report()), Charsets.UTF_8) }
+                    return@runCatching
+                }
                 val process = ProcessBuilder(
                     "su", "-c", "sh /data/adb/modules/claude_privacy/bin/control.sh diagnostics",
                 ).redirectOutput(file).redirectError(File("/dev/null")).start()
@@ -40,7 +45,10 @@ class ExportDiagnosticsActivity : Activity() {
                 check(process.exitValue() == 0 && file.length() > 0) { "diagnostics_failed" }
             }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed) {
+                    report?.delete()
+                    return@runOnUiThread
+                }
                 if (result.isFailure) {
                     DiagnosticEvents.record("export_failed")
                     finishWith("日志生成失败，请确认后壳的 Root 授权后重试。")
@@ -49,8 +57,8 @@ class ExportDiagnosticsActivity : Activity() {
                         pickerLaunched = true
                         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TITLE, "claude-privacy-diagnostics.txt")
+                            type = if (intent.getStringExtra("format") == "markdown") "text/markdown" else "text/plain"
+                            putExtra(Intent.EXTRA_TITLE, if (intent.getStringExtra("format") == "markdown") "claude-privacy-report.md" else "claude-privacy-diagnostics.txt")
                         }, 1)
                     } catch (_: Exception) {
                         finishWith("未找到文件保存界面，请启用系统文件管理器后重试。")

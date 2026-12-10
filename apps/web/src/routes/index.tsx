@@ -7,6 +7,7 @@ import { Button } from "@claude-privacy/ui/components/button";
 import { Input } from "@claude-privacy/ui/components/input";
 import { Switch } from "@claude-privacy/ui/components/switch";
 
+import { ClaudeProtectionPanel } from "#src/components/claude-protection-panel.tsx";
 import { ConfigTransfer } from "#src/components/config-transfer.tsx";
 import { DiagnosticsButton } from "#src/components/diagnostics-button.tsx";
 import { TimezonePicker } from "#src/components/timezone-picker.tsx";
@@ -78,6 +79,7 @@ const reasonText: Record<string, string> = {
   watchdog_recovered: "守护已就绪 · 等待重新核验",
   unsupported_version: "旧版 Hook 限制，请更新 Hook",
   hook_failed: "Hook 初始化失败",
+  collection_blocked: "采集保镖已熔断 · 请在台账中检查未知信号",
   checking: "正在检测出口",
 };
 
@@ -719,6 +721,13 @@ function HomePage() {
           ) : null}
         </form>
       </section>
+
+      <ClaudeProtectionPanel
+        config={config}
+        disabled={busy}
+        onSave={commit}
+        hookReady={hookInstalled}
+      />
 
       {spoofGroups.map((group) => (
         <section

@@ -1,6 +1,8 @@
+import { parseClaudeProtection, type ClaudeProtection } from "./claude-protection";
 import defaults from "./default-config.json";
 
 export interface PrivacyConfig {
+  claudeProtection: ClaudeProtection;
   allowedIps: string[];
   ipRegions: Record<string, string>;
   ipTimezones: Record<string, string>;
@@ -278,7 +280,11 @@ export function parseConfig(value: unknown): PrivacyConfig {
   }
   if (typeof data.spoof.timezone !== "boolean" || typeof data.spoof.language !== "boolean")
     throw new Error("地区与语言开关无效");
-  return { ...data, ipTimezones, spoof } as PrivacyConfig;
+  // Published configurations before 0.2.0 have no Claude protection section.
+  const claudeProtection = parseClaudeProtection(
+    data.claudeProtection === undefined ? defaults.claudeProtection : data.claudeProtection,
+  );
+  return { ...data, ipTimezones, spoof, claudeProtection } as PrivacyConfig;
 }
 
 export const defaultConfig = parseConfig(defaults);

@@ -62,6 +62,7 @@ internal fun parseConfigBackup(text: String, defaults: JSONObject): JSONObject {
     for (key in defaults.getJSONObject("spoof").keys()) {
         require(spoof.opt(key) is Boolean) { "缺少 $key 开关" }
     }
+    data.put("claudeProtection", ProtectionConfig.fromConfig(data).toJson())
     require(data.toString().toByteArray(Charsets.UTF_8).size <= MAX_CONFIG_BYTES) { "配置文件超过 16 KiB" }
     return data
 }

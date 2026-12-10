@@ -19,6 +19,7 @@ class BridgeProvider : ContentProvider() {
 
     private val control = "/data/adb/modules/claude_privacy/bin/control.sh"
     private val firewall = "/data/adb/modules/claude_privacy/bin/firewall.sh"
+    private val ledger by lazy { CollectionLedger(requireNotNull(context)) }
 
     override fun onCreate() = true
 
@@ -26,6 +27,13 @@ class BridgeProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val uid = Binder.getCallingUid()
         val pid = Binder.getCallingPid()
+        if (uid == 0 && method in setOf("collection-report", "collection-clear")) {
+            val token = Binder.clearCallingIdentity()
+            return try {
+                if (method == "collection-clear") ledger.clear()
+                Bundle().apply { putString("result", ledger.report().toString()) }
+            } finally { Binder.restoreCallingIdentity(token) }
+        }
         if (method in setOf("health", "prepare") && (uid == 0 || uid == 2000)) {
             val token = Binder.clearCallingIdentity()
             return try {
@@ -65,10 +73,19 @@ class BridgeProvider : ContentProvider() {
         val targetFirewall = "CP_TARGET=${target.packageName} sh $firewall"
         DiagnosticEvents.record("bridge_call", "method=$method", "pid=$pid")
         val result = when (method) {
+            "collection-start", "collection-event" -> {
+                require(target == TargetApp.CLAUDE) { "Claude collection caller required" }
+                val payload = requireNotNull(arg)
+                val token = Binder.clearCallingIdentity()
+                try {
+                    if (method == "collection-start") ledger.start(pid, payload)
+                    else { ledger.record(pid, payload); "recorded" }
+                } finally { Binder.restoreCallingIdentity(token) }
+            }
             "config" -> root("sh $control get")
             "block" -> {
                 val reason = arg?.takeIf { value ->
-                    value in setOf("startup", "probe_failed", "network_changed", "background", "unsupported_version", "hook_failed") ||
+                    value in setOf("startup", "probe_failed", "network_changed", "background", "unsupported_version", "hook_failed", "collection_blocked") ||
                         ExitRejection.entries.any { it.status == value }
                 } ?: "startup"
                 val result = root("$targetFirewall block $uid $reason")
