@@ -51,6 +51,7 @@ internal class EnvironmentHooks(
 
     fun install(hideRoot: Boolean): Map<String, String> {
         if (config.locationEnabled) installLocation()
+        installWifiReads()
         if (config.nearby) installNearby()
         if (config.sensors) {
             for (method in listOf("getSensorList", "getDynamicSensorList"))
@@ -138,11 +139,26 @@ internal class EnvironmentHooks(
         })
     }
 
+    private fun installWifiReads() {
+        for ((method, read) in wifiReads(config)) {
+            val hook = XposedBridge.hookMethod(method, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (ProtectionScope.internal) return
+                    if (read.replacement != null) param.result = read.replacement
+                    // Throwing from a before-hook would let Xposed discard the protected result.
+                    try { reporter.recordWifi(read) }
+                    catch (_: RuntimeException) { DiagnosticEvents.record("wifi_observation_failed") }
+                }
+            })
+            if (config.nearby) checkNotNull(hook) { "Missing protected Wi-Fi API ${method.name}" }
+        }
+    }
+
     private fun installNearby() {
         val bssid = wifiIdentity(values.getString("androidId"))
         replace("android.net.wifi.WifiManager", "getScanResults", "nearby", "wifi_scan") { emptyList<Any>() }
         replace("android.net.wifi.WifiManager", "getConnectionInfo", "nearby", "wifi_connection") {
-            WifiInfo.Builder().setSsid("Network".toByteArray()).setBssid(bssid).setRssi(-55).build()
+            WifiInfo.Builder().setSsid("Network".toByteArray()).setBssid(bssid).build()
         }
         for ((method, value) in mapOf("getSSID" to "\"Network\"", "getBSSID" to bssid, "getMacAddress" to "02:00:00:00:00:00"))
             replace("android.net.wifi.WifiInfo", method, "nearby", "wifi_identity") { value }

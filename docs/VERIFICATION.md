@@ -2,6 +2,30 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.2.3 与 Wi-Fi 读取限制
+
+Hook 25 的 debug 和 release 各 35 项 JVM 测试通过，无跳过。Claude 1.261210.19 和 1.261211.19 均参与实际 APK 静态检查。新版 DEX 引用的 15 项 Wi-Fi 状态与能力查询、4 项连接参数读取及另一个开关状态接口均有对应的 Android SDK 方法测试。覆盖开关和采集保镖模式的六种组合、连续 200 次读取合并计数，以及队列拒绝后恢复记录。新增用例先失败再通过。
+
+另使用本机 SQLite 对项目建表和更新语句检查累计次数、时间字段和计数上限。该检查不覆盖 Android ContentProvider 跨进程调用。测试和检查记录见本地 `artifacts/wifi-023-final-gradle.txt`、`artifacts/wifi-023-checks.txt`。
+
+`vp run ready` 通过格式、lint、类型检查、18 项前端单测、8 项 Chromium 端到端测试和生产构建。已检查 390 px 和 1280 px 的设置页截图。台账测试覆盖 Wi-Fi 类别显示、次数保留和过滤未公开字段。Hook 健康检查、诊断日志及 WebView 定向脚本通过。
+
+模块 versionCode 31，内嵌 Hook versionCode 25。已核对 ZIP 中 22 个文件、默认关闭的周边保护开关、更新清单、不可调试标记和[固定签名](SIGNING.md)。独立 APK 与包内 Hook 字节一致。验证记录见 `artifacts/wifi-023-ready.txt`、`artifacts/wifi-023-zip-check.txt` 和 `artifacts/wifi-023-hook-signature.txt`。
+
+未做真机或 Duet 样本验收。真机应分别在开关关闭和开启后重启 Claude，确认台账区分「已观察」和「已保护」，并复查实际联网、语音、下载及后台恢复。读取限制和计数的边界见[保护说明](CLAUDE-PROTECTION.md)。
+
+## v0.2.2 本地预览与 Claude 1.261211.19
+
+在修改提示前，Hook 23 已通过 Claude 1.261210.19 和 1.261211.19 的实际 APK 静态契约检查。两版都使用紧凑 Sift 字段表。新增权限、Wi-Fi 查询、位置与语音文案及签名结果见[样本对比](APK-1.261211.19.md)。另复查了三份清单，将上次误计入组件的包可见性查询排除在外。
+
+Hook 24 的 debug、release 各 32 项 JVM 测试通过，无跳过。两份报告都包含上述两版 APK。另将上版样本换成 1.261205.13，与新版一起运行 debug 定向测试，旧版逐字段接口和新版紧凑字段表都通过。恢复 1.261210.19 后重跑通过。记录见 `artifacts/claude-26121119-full-gradle.txt` 和 `artifacts/claude-26121119-*-contracts.xml`。
+
+WebUI 预览用例先复现缺少新版本号的问题，再验证默认配置和恢复备份后均显示两版提示。未改动 E2E 断言。`vp run ready` 通过格式、lint、类型检查、17 项前端单测、8 项 Chromium 端到端测试和生产构建。已复核 390 px 和 1280 px 下的 Wi-Fi 说明。Hook 健康检查、诊断日志及 WebView 定向脚本通过。
+
+`scripts/package.ps1` 打包成功。模块 versionCode 30、更新清单和下载文件名一致。ZIP 内 22 个文件逐一匹配模块源文件、默认配置、WebUI 构建及不可调试的 release Hook。Hook versionCode 24，签名验证通过，证书与[固定发布证书](SIGNING.md)一致。日志见 `artifacts/claude-26121119-ready.txt`、`artifacts/claude-26121119-zip-check.txt` 和 `artifacts/claude-26121119-hook-signature.txt`。
+
+未在手机上运行，也未复测 Duet 原始 APK。LSPosed 实际注入、备份导入对话框、网络流量、登录、支付、语音和后台恢复仍需真机验收。
+
 ## v0.2.1 与 Claude 1.261210.19
 
 使用本地两份 APK 回归。v0.2.0 通过 1.261205.13 的检查后，在 1.261210.19 上报错 `Required privacy interface missing: DEVICE`。两版的字段、权限、界面文案及保护范围见[样本对比](APK-1.261210.19.md)。失败记录保存在 `artifacts/claude-26121019-red.xml`。

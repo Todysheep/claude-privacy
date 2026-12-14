@@ -130,6 +130,19 @@ export function parseCollectionReport(input: unknown): CollectionReport {
   return { schemaVersion: 1, sessions, events };
 }
 
+const wifiSignals = new Map([
+  ["nearby.wifi_state", "Wi-Fi 开关状态"],
+  ["nearby.wifi_band", "Wi-Fi 支持的频段"],
+  ["nearby.wifi_standard", "Wi-Fi 无线标准"],
+  ["nearby.wifi_security", "Wi-Fi 安全协议"],
+  ["nearby.wifi_capability", "Wi-Fi 其他设备能力"],
+  ["nearby.wifi_link", "Wi-Fi 信号、频率与速率"],
+]);
+
+export function collectionSignalLabel(signal: string): string {
+  return wifiSignals.get(signal) ?? signal;
+}
+
 export const protectionCheckLabels: Record<ProtectionCheck, string> = {
   location: "模拟定位",
   nearby: "Wi-Fi 与蓝牙",

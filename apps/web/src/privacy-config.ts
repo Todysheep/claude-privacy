@@ -86,8 +86,8 @@ export const spoofGroups = [
   },
 ] as const;
 
-export const integrityWarning =
-  "Claude 1.261210.19 不支持此项，开启后会锁定启动。其他版本可能影响登录或支付。";
+const compactClaudeVersions = "Claude 1.261210.19 和 1.261211.19";
+export const integrityWarning = `${compactClaudeVersions} 不支持此项，开启后会锁定启动。其他版本可能影响登录或支付。`;
 
 export function spoofPreview(
   key: keyof PrivacyConfig["spoof"],
@@ -97,11 +97,11 @@ export function spoofPreview(
   if (key === "playIntegrity")
     return config.spoof.playIntegrity
       ? integrityWarning
-      : "建议保持关闭。Claude 1.261210.19 不支持此项。";
+      : `建议保持关闭。${compactClaudeVersions} 不支持此项。`;
   if (key === "sift")
     return config.spoof.sift
-      ? "阻断 Sift 上报域名。Claude 1.261210.19 不再逐字段替换。"
-      : "未阻断上报。Claude 1.261210.19 仍需替换 Sift 字段时会锁定启动。";
+      ? `${compactClaudeVersions} 仅阻断已知上报域名，不逐字段替换。`
+      : `未阻断上报。${compactClaudeVersions} 仍需替换 Sift 字段时会锁定启动。`;
   if (!config.spoof[key]) return "使用原值";
   const value = config.values;
   const previews: Record<typeof key, string> = {

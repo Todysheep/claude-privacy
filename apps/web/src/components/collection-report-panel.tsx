@@ -4,6 +4,7 @@ import { Button } from "@claude-privacy/ui/components/button";
 import { Switch } from "@claude-privacy/ui/components/switch";
 
 import {
+  collectionSignalLabel,
   protectionCheckLabels,
   type CollectionReport,
   type ProtectionCheck,
@@ -173,7 +174,9 @@ export function CollectionReportPanel({ config, disabled, hookReady, onSave }: P
                     className="grid gap-2 py-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <code className="min-w-0 break-all text-xs">{event.signal}</code>
+                      <code className="min-w-0 break-all text-xs">
+                        {collectionSignalLabel(event.signal)}
+                      </code>
                       <span
                         className={
                           event.action === "blocked"
@@ -186,8 +189,8 @@ export function CollectionReportPanel({ config, disabled, hookReady, onSave }: P
                       </span>
                     </div>
                     <p className="text-muted-foreground text-xs">
-                      {event.known ? "已知信号" : "未知名称摘要"} · 会话 {event.session} ·{" "}
-                      {event.observations} 次进程观察 · {new Date(event.lastSeen).toLocaleString()}
+                      {event.known ? "已知信号" : "未知名称摘要"} · 会话 {event.session} · 记录{" "}
+                      {event.observations} 次 · {new Date(event.lastSeen).toLocaleString()}
                     </p>
                     {!event.known && (
                       <Button

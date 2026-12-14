@@ -49,8 +49,8 @@ android {
         applicationId = "dev.chx.claudeprivacy"
         minSdk = 32
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.2.1"
+        versionCode = 25
+        versionName = "0.2.3"
     }
 
     signingConfigs {
