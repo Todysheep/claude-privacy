@@ -93,12 +93,13 @@ class ConfigTransferActivity : Activity() {
 
     private fun confirmImport(config: JSONObject) {
         val flags = config.getJSONObject("spoof")
+        val compactClaudeVersions = "Claude 1.261210.19 和 1.261211.19"
         val warnings = buildString {
             if (flags.optBoolean("playIntegrity")) append(
-                "\n\n已开启「阻止 Play Integrity」。Claude 1.261210.19 会锁定启动，其他版本可能影响登录或支付。"
+                "\n\n已开启「阻止 Play Integrity」。$compactClaudeVersions 会锁定启动，其他版本可能影响登录或支付。"
             )
             if (!flags.optBoolean("sift")) append(
-                "\n\n已关闭「Sift 指纹」。Claude 1.261210.19 仍需替换 Sift 字段时会锁定启动。"
+                "\n\n已关闭「Sift 指纹」。$compactClaudeVersions 仍需替换 Sift 字段时会锁定启动。"
             )
         }
         val message = "将覆盖当前配置并重新锁定目标应用。\n\n" +

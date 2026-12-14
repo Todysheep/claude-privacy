@@ -17,7 +17,11 @@ interface Props {
 const selectClass =
   "border-input bg-background focus-visible:ring-ring min-h-10 w-full rounded-md border px-3 text-sm outline-none focus-visible:ring-2";
 const toggles = [
-  ["nearby", "隐藏 Wi-Fi 与蓝牙", "隐藏真实扫描、配对与连接设备；使用固定的 Wi-Fi 替身身份。"],
+  [
+    "nearby",
+    "隐藏 Wi-Fi 与蓝牙",
+    "隐藏扫描、配对和连接信息，限制读取 Wi-Fi 开关、频段、无线标准和信号强度。Claude 可能显示 Wi-Fi 已关闭，手机联网不变。",
+  ],
   ["sensors", "限制传感器", "不返回传感器列表或实时采样，可能影响依赖传感器的功能。"],
   ["vpn", "隐藏 VPN 视图", "调整 Android 网络 API 的 VPN 标记与隧道接口列表；不改变实际路由。"],
   ["deviceTools", "保护设备诊断采集", "隐藏应用列表与使用情况，返回正常热状态；不改变实际权限。"],
@@ -97,7 +101,7 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
               {protection.mode === "block"
                 ? "未信任的未知读取会立即收回联网并结束 Claude。应用更新可能引入新信号，可在台账中核对后信任，或改回观察模式。"
                 : protection.mode === "observe"
-                  ? "记录设置、系统属性、遥测元数据和动态代码加载，不因未知读取结束应用。"
+                  ? "记录设置、系统属性、遥测元数据和动态代码加载。Wi-Fi 查询只记类别和次数，不保存查询结果。未知读取不会结束应用。"
                   : "停止记录采集信号；环境保护和出口核验仍按各自设置工作。"}
             </p>
           </div>

@@ -45,6 +45,12 @@ test("the preview warns about incompatible Claude settings even after restoring 
     expect(spoofPreview(key, defaultConfig)).toContain("旧版 Sift");
   }
   expect(spoofPreview("sift", restored)).toContain("锁定");
-  expect(spoofPreview("playIntegrity", restored)).toContain("1.261210.19");
+  for (const config of [defaultConfig, restored]) {
+    for (const key of ["sift", "playIntegrity"] as const) {
+      const preview = spoofPreview(key, config);
+      expect(preview).toContain("1.261210.19");
+      expect(preview).toContain("1.261211.19");
+    }
+  }
   expect(spoofPreview("playIntegrity", restored)).toContain("锁定");
 });

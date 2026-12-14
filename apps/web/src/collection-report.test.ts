@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
-import { parseCollectionReport } from "./collection-report";
+import { collectionSignalLabel, parseCollectionReport } from "./collection-report";
 
 const checks = Object.fromEntries(
   [
@@ -67,4 +67,24 @@ test("report bounds and time ranges are checked before rendering", () => {
       sessions: [{ ...report.sessions[0], startedAt: 9000000000000000 }],
     }),
   ).toThrow();
+});
+
+test("Wi-Fi queries show their category and repeated observations without arguments or results", () => {
+  const event = {
+    ...report.events[0],
+    gate: "nearby",
+    signal: "nearby.wifi_band",
+    known: true,
+    action: "protected",
+    observations: 15,
+    argument: "band",
+    result: "secret",
+  };
+  const parsed = parseCollectionReport({ ...report, events: [event] });
+  const [read] = parsed.events;
+  expect(read).toMatchObject({ signal: "nearby.wifi_band", observations: 15, action: "protected" });
+  expect(read).not.toHaveProperty("argument");
+  expect(read).not.toHaveProperty("result");
+  expect(collectionSignalLabel(event.signal)).toBe("Wi-Fi 支持的频段");
+  expect(collectionSignalLabel("nearby.wifi_scan")).toBe("nearby.wifi_scan");
 });

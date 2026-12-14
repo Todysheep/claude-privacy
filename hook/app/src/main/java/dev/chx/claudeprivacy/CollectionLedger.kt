@@ -55,6 +55,11 @@ internal class CollectionLedger(context: Context) : SQLiteOpenHelper(context, "c
         val signal = data.strictString("signal")
         val known = data.get("known") as? Boolean ?: error("Invalid known flag")
         val action = data.strictString("action")
+        // A single event (including one from a still-running Hook 23 process) has no batch size.
+        val observations = if (data.has("observations")) {
+            require(known && signal.startsWith("nearby.wifi_") && action in setOf("observed", "protected"))
+            data.positiveLong("observations").also { require(it <= Int.MAX_VALUE) }
+        } else 1L
         val fingerprint = if (data.has("fingerprint")) data.strictString("fingerprint") else ""
         require(gate in collectionGates && signal.startsWith("$gate.") && signal.matches(Regex("[a-z][a-z0-9_.-]{0,95}")))
         require(if (known) !signal.contains(".unknown.") else signal.matches(Regex("$gate\\.unknown\\.[0-9a-f]{16}")))
@@ -76,11 +81,11 @@ internal class CollectionLedger(context: Context) : SQLiteOpenHelper(context, "c
                 arrayOf(session.toString(), signal, action)).use { if (it.moveToFirst()) it.getLong(0) else null }
             if (existing == null) db.insertOrThrow("events", null, ContentValues().apply {
                 put("session", session); put("gate", gate); put("signal", signal); put("known", if (known) 1 else 0)
-                put("action", action); put("first_seen", now); put("last_seen", now); put("observations", 1)
+                put("action", action); put("first_seen", now); put("last_seen", now); put("observations", observations)
                 put("fingerprint", fingerprint); put("drift", if (drift) 1 else 0)
             }) else db.execSQL(
-                "UPDATE events SET last_seen=?, observations=observations+1, fingerprint=?, drift=MAX(drift,?) WHERE id=?",
-                arrayOf<Any>(now, fingerprint, if (drift) 1 else 0, existing),
+                "UPDATE events SET last_seen=?, observations=MIN(observations+?, 2147483647), fingerprint=?, drift=MAX(drift,?) WHERE id=?",
+                arrayOf<Any>(now, observations, fingerprint, if (drift) 1 else 0, existing),
             )
             db.execSQL("DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY last_seen DESC, id DESC LIMIT 512)")
             db.setTransactionSuccessful()
