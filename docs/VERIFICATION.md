@@ -2,6 +2,20 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.2.4 与 Claude 1.261215.19
+
+修改前，Hook 25 已通过 Claude 1.261211.19 和 1.261215.19 的默认配置静态检查。两份样本的权限、组件、小组件授权提示和 Wi-Fi 调用变化见[样本对比](APK-1.261215.19.md)。版本列表只用于提示，接口识别仍按 APK 内容进行。
+
+Hook 26 的 debug 和 release 各 35 项 JVM 测试通过，无跳过。两份报告均包含上述两份 APK。另将 1.261205.13 和 1.261210.19 分别与 1.261215.19 配对，运行 debug 接口测试，均通过。记录见本地 `artifacts/claude-26121519-full-gradle.txt` 和 `artifacts/claude-26121519-pair-*.xml`。
+
+预览测试先复现缺少新版号，再通过默认配置和恢复备份两组检查。Chromium 在 375 px 下复现了版本号断行，修正后复查 375、575、577、639、641 和 1440 px，版本号均完整且页面无横向溢出。在手机和桌面宽度下分别操作了 Sift 开关、Play Integrity 的取消与确认，并验证重新加载后保留选择。结果见 `artifacts/claude-26121519-browser.txt`。
+
+`vp run ready` 通过格式、lint、类型检查、18 项前端单测、8 项 Chromium 端到端测试和生产构建。Hook 健康检查、诊断日志及 WebView 脚本通过。当前 Windows 环境缺少 Linux 的 `flock` 和进程文件系统，未运行独立的防火墙租约脚本。
+
+模块 versionCode 32，Hook versionCode 26。核对了更新清单、ZIP 内全部 22 个文件、默认开关、不可调试标记、[固定发布签名](SIGNING.md)和 APK 内用于导入提示的字符串资源。独立 APK 与 ZIP 内的 Hook 字节一致。结果见 `artifacts/claude-26121519-zip-check.txt`。
+
+本次未做真机或 Duet 样本验收。LSPosed 注入、原生导入对话框、小组件实际数据流、联网、语音和后台恢复仍待真机验证。
+
 ## v0.2.3 与 Wi-Fi 读取限制
 
 Hook 25 的 debug 和 release 各 35 项 JVM 测试通过，无跳过。Claude 1.261210.19 和 1.261211.19 均参与实际 APK 静态检查。新版 DEX 引用的 15 项 Wi-Fi 状态与能力查询、4 项连接参数读取及另一个开关状态接口均有对应的 Android SDK 方法测试。覆盖开关和采集保镖模式的六种组合、连续 200 次读取合并计数，以及队列拒绝后恢复记录。新增用例先失败再通过。
