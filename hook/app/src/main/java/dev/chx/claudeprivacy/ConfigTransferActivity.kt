@@ -93,7 +93,7 @@ class ConfigTransferActivity : Activity() {
 
     private fun confirmImport(config: JSONObject) {
         val flags = config.getJSONObject("spoof")
-        val compactClaudeVersions = "Claude 1.261210.19 和 1.261211.19"
+        val compactClaudeVersions = getString(R.string.compact_claude_versions)
         val warnings = buildString {
             if (flags.optBoolean("playIntegrity")) append(
                 "\n\n已开启「阻止 Play Integrity」。$compactClaudeVersions 会锁定启动，其他版本可能影响登录或支付。"

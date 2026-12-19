@@ -1,4 +1,5 @@
 import { parseClaudeProtection, type ClaudeProtection } from "./claude-protection";
+import compactVersions from "./compact-claude-versions.txt?raw";
 import defaults from "./default-config.json";
 
 export interface PrivacyConfig {
@@ -86,7 +87,7 @@ export const spoofGroups = [
   },
 ] as const;
 
-const compactClaudeVersions = "Claude 1.261210.19 和 1.261211.19";
+const compactClaudeVersions = compactVersions.trim();
 export const integrityWarning = `${compactClaudeVersions} 不支持此项，开启后会锁定启动。其他版本可能影响登录或支付。`;
 
 export function spoofPreview(

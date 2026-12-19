@@ -1,7 +1,7 @@
 id=claude_privacy
 name=Claude Hook
-version=0.2.3-dev
-versionCode=31
+version=0.2.4-dev
+versionCode=32
 author=chxcodepro
-description=Claude 1.261211.19 compatibility, optional Wi-Fi privacy controls and local ledger for Claude, plus Claude Duet hooks (development build)
+description=Claude 1.261215.19 compatibility, optional Wi-Fi privacy controls and local ledger for Claude, plus Claude Duet hooks (development build)
 updateJson=https://raw.githubusercontent.com/chxcodepro/claude-privacy/main/update.json
