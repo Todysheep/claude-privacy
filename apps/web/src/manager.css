@@ -322,6 +322,23 @@ button.manager-tile {
   }
 }
 
+/* The time-zone search is portalled outside the manager. Keep fixed bars out of the IME viewport. */
+@media (width < 900px) {
+  html:has(
+    :is(input:not([type="radio"], [type="checkbox"]), textarea, [contenteditable="true"]):focus
+  ) {
+    scroll-padding-block: 1rem;
+
+    .manager-nav {
+      display: none;
+    }
+
+    .manager-header {
+      position: static;
+    }
+  }
+}
+
 @media (min-width: 900px) {
   .manager:has(.manager-nav) .manager-body {
     width: min(100%, 884px);

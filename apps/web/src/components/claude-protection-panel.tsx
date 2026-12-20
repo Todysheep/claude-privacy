@@ -1,5 +1,5 @@
 import { ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { Button } from "@claude-privacy/ui/components/button";
 import { Input } from "@claude-privacy/ui/components/input";
@@ -8,6 +8,8 @@ import { Switch } from "@claude-privacy/ui/components/switch";
 import { mergeClaudeDraft, regionPresets, type ClaudeProtection } from "#src/claude-protection.ts";
 import { CollectionReportPanel } from "#src/components/collection-report-panel.tsx";
 import { parseConfig, type PrivacyConfig } from "#src/privacy-config.ts";
+
+const LocationPicker = lazy(() => import("#src/atlas/location-picker.tsx"));
 
 interface Props {
   config: PrivacyConfig;
@@ -226,6 +228,22 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
                 }
               />
             </div>
+            <Suspense
+              fallback={
+                <p role="status" className="text-muted-foreground text-sm">
+                  正在加载选点工具…
+                </p>
+              }
+            >
+              <LocationPicker
+                point={protection.location}
+                disabled={disabled}
+                onChange={(point) => {
+                  setPreset("");
+                  update({ location: { ...point, enabled: true } });
+                }}
+              />
+            </Suspense>
             <div className="grid grid-cols-2 gap-3">
               {(["latitude", "longitude"] as const).map((key) => (
                 <div className="grid gap-1.5" key={key}>
@@ -240,14 +258,15 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
                     max={key === "latitude" ? 90 : 180}
                     disabled={disabled}
                     value={Number.isNaN(protection.location[key]) ? "" : protection.location[key]}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      setPreset("");
                       update({
                         location: {
                           ...protection.location,
                           [key]: event.target.value === "" ? NaN : Number(event.target.value),
                         },
-                      })
-                    }
+                      });
+                    }}
                   />
                 </div>
               ))}
