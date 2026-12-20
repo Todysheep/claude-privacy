@@ -88,3 +88,55 @@ test("Wi-Fi queries show their category and repeated observations without argume
   expect(collectionSignalLabel(event.signal)).toBe("Wi-Fi 支持的频段");
   expect(collectionSignalLabel("nearby.wifi_scan")).toBe("nearby.wifi_scan");
 });
+
+test("older sessions retain their own checks and sensitive reads have labels without private content", () => {
+  const current = {
+    ...checks,
+    background_calendar: "installed",
+    background_location: "off",
+    background_clipboard: "installed",
+    locked_audio: "installed",
+  };
+  const parsed = parseCollectionReport({
+    ...report,
+    sessions: [...report.sessions, { ...report.sessions[0], id: 2, checks: current }],
+    events: [
+      {
+        ...report.events[0],
+        session: 2,
+        gate: "sensitive",
+        signal: "sensitive.calendar",
+        known: true,
+        action: "protected",
+        observations: 3,
+      },
+    ],
+  });
+  expect(parsed.sessions[0]?.checks).not.toHaveProperty("locked_audio");
+  expect(parsed.sessions[1]?.checks).toMatchObject(current);
+  expect(collectionSignalLabel("sensitive.calendar")).toBe("后台日历查询");
+  expect(parsed.events[0]?.observations).toBe(3);
+});
+
+test("sensitive reports never expose arbitrary text or invent partial installation checks", () => {
+  const event = {
+    ...report.events[0],
+    gate: "sensitive",
+    known: true,
+    signal: "sensitive.clipboard",
+    action: "protected",
+  };
+  for (const change of [
+    { signal: "sensitive.private_text" },
+    { action: "blocked" },
+    { known: false, signal: "sensitive.unknown.0123456789abcdef" },
+  ]) {
+    expect(() => parseCollectionReport({ ...report, events: [{ ...event, ...change }] })).toThrow();
+  }
+  expect(() =>
+    parseCollectionReport({
+      ...report,
+      sessions: [{ ...report.sessions[0], checks: { ...checks, locked_audio: "off" } }],
+    }),
+  ).toThrow();
+});

@@ -61,6 +61,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
+internal fun hiddenPackages(flags: JSONObject): Set<String> {
+    if (!flags.optBoolean("packages")) return emptySet()
+    return buildSet {
+        add("com.onepassword.android")
+        add("com.google.android.apps.healthdata")
+        add("com.google.android.apps.maps")
+        if (flags.opt("allowPlayStore") != true) add("com.android.vending")
+    }
+}
+
 class HookEntry : IXposedHookLoadPackage {
     private class EntryShell : Activity() {
         override fun onCreate(savedInstanceState: Bundle?) = super.onCreate(null)
@@ -678,7 +688,7 @@ class HookEntry : IXposedHookLoadPackage {
         val blockedHosts = hookTelemetryHosts(spoof)
         WirePrivacyHooks(lpparam.classLoader, ::audit) { blockPrivacyFailure(context, it) }
             .install(apks, config, target.wireTargets, blockedHosts)
-        if (spoof.optBoolean("packages")) hookPackageProbe()
+        hookPackageProbe(hiddenPackages(spoof))
         hookSentry(lpparam, spoof)
         webViewSpoof = WebViewSpoof(
             spoof.optBoolean("language"), spoof.optBoolean("timezone"),
@@ -700,7 +710,8 @@ class HookEntry : IXposedHookLoadPackage {
                     onFailure = { DiagnosticEvents.record("collection_block_failed") },
                 )
             }.install(lpparam.classLoader)
-            reporter.start(protection, environment + collection)
+            val sensitive = SensitiveReadHooks(context, protection, reporter) { foreground.get() }.install()
+            reporter.start(protection, environment + collection + sensitive)
         }
     }
 
@@ -845,9 +856,9 @@ class HookEntry : IXposedHookLoadPackage {
         }
     }
 
-    private fun hookPackageProbe() {
+    private fun hookPackageProbe(hidden: Set<String>) {
+        if (hidden.isEmpty()) return
         val manager = Class.forName("android.app.ApplicationPackageManager")
-        val hidden = setOf("com.onepassword.android", "com.google.android.apps.healthdata", "com.google.android.apps.maps", "com.android.vending")
         XposedBridge.hookAllMethods(manager, "getPackageInfo", object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 if (param.args.firstOrNull() in hidden) param.throwable = PackageManager.NameNotFoundException()

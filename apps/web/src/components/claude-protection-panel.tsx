@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@claude-privacy/ui/components/button";
@@ -16,6 +17,24 @@ interface Props {
 }
 const selectClass =
   "border-input bg-background focus-visible:ring-ring min-h-10 w-full rounded-md border px-3 text-sm outline-none focus-visible:ring-2";
+const accessControls = [
+  [
+    "backgroundCalendar",
+    "限制后台日历",
+    "后台或锁屏时，系统日历查询返回空结果。其他文件和日历写入不受此项限制。",
+  ],
+  ["backgroundClipboard", "限制后台剪贴板", "后台或锁屏时隐藏剪贴板内容和描述，前台粘贴不受影响。"],
+  [
+    "backgroundLocation",
+    "隐藏后台坐标",
+    "后台或锁屏时，经纬度返回 (0, 0)，优先于模拟定位。小组件可能显示错误地点。",
+  ],
+  [
+    "lockedAudio",
+    "锁屏静音",
+    "锁屏时将 Java 录音数据静音。不影响原生录音，也无法撤回已发出的指令。",
+  ],
+] as const;
 const toggles = [
   [
     "nearby",
@@ -30,6 +49,7 @@ const toggles = [
 export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: Props) {
   const [draft, setDraft] = useState(config);
   const [saved, setSaved] = useState(config);
+  const [hostInput, setHostInput] = useState<string | null>(null);
   const [preset, setPreset] = useState("");
   const [error, setError] = useState("");
   // Other sections save independently; retain this form's edits and accept their saved fields.
@@ -43,15 +63,49 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
     }
   }
   const protection = draft.claudeProtection;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(config);
+  const hosts = hostInput ?? protection.lanExceptions.join(", ");
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(config) ||
+    (protection.isolateLan && hosts !== config.claudeProtection.lanExceptions.join(", "));
   function update(next: Partial<ClaudeProtection>) {
     setDraft({ ...draft, claudeProtection: { ...protection, ...next } });
     setError("");
   }
+  function renderControls(controls: typeof accessControls | typeof toggles) {
+    return controls.map(([key, label, description]) => (
+      <div key={key} className="flex items-start justify-between gap-4 py-3">
+        <div className="grid gap-1.5">
+          <label htmlFor={`claude-${key}`} className="text-sm font-medium">
+            {label}
+          </label>
+          <p className="text-muted-foreground text-sm leading-relaxed text-balance">
+            {description}
+          </p>
+        </div>
+        <Switch
+          id={`claude-${key}`}
+          className="mt-0.5 shrink-0"
+          checked={protection[key]}
+          disabled={disabled}
+          onCheckedChange={(checked) => update({ [key]: checked })}
+        />
+      </div>
+    ));
+  }
+
   async function submit() {
     try {
-      const next = parseConfig(draft);
-      if (!(await onSave(next))) setError("保存失败，请重试。");
+      const lanExceptions = !protection.isolateLan
+        ? protection.lanExceptions
+        : hosts.trim()
+          ? hosts
+              .trim()
+              .split(/[,，\s]+/)
+              .filter(Boolean)
+          : [];
+      const next = parseConfig({ ...draft, claudeProtection: { ...protection, lanExceptions } });
+      if (await onSave(next)) setHostInput(null);
+      else setError("保存失败，请重试。");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Claude 保护设置无效");
     }
@@ -60,11 +114,13 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
     <>
       <section
         aria-labelledby="claude-protection-title"
-        className="border-border grid gap-5 border-t pt-7"
+        id="protection"
+        tabIndex={-1}
+        className="manager-card grid gap-5"
       >
         <div className="grid gap-2">
           <h2 id="claude-protection-title" className="text-base font-semibold tracking-tight">
-            Claude 环境与采集保护
+            <ShieldCheck aria-hidden="true" /> Claude 环境与采集保护
           </h2>
           <p className="text-muted-foreground text-sm leading-relaxed">
             仅用于 Claude。保存后完全关闭并重开应用；关闭环境开关并重启后恢复系统读取。出口仍须通过
@@ -101,7 +157,7 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
               {protection.mode === "block"
                 ? "未信任的未知读取会立即收回联网并结束 Claude。应用更新可能引入新信号，可在台账中核对后信任，或改回观察模式。"
                 : protection.mode === "observe"
-                  ? "记录设置、系统属性、遥测元数据和动态代码加载。Wi-Fi 查询只记类别和次数，不保存查询结果。未知读取不会结束应用。"
+                  ? "记录设置、系统属性、遥测元数据和动态代码加载。Wi-Fi 与后台读取只记类别和次数，不保存内容。未知读取不会结束应用。"
                   : "停止记录采集信号；环境保护和出口核验仍按各自设置工作。"}
             </p>
           </div>
@@ -201,25 +257,53 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
               精度；尚未授权时仍拒绝访问。
             </p>
           </div>
-          <div className="divide-border divide-y">
-            {toggles.map(([key, label, description]) => (
-              <div className="flex items-start justify-between gap-4 py-3" key={key}>
-                <div className="grid gap-1.5">
-                  <label htmlFor={`claude-${key}`} className="text-sm font-medium">
-                    {label}
-                  </label>
-                  <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
-                </div>
-                <Switch
-                  id={`claude-${key}`}
-                  className="mt-0.5 shrink-0"
-                  checked={protection[key]}
-                  disabled={disabled}
-                  onCheckedChange={(checked) => update({ [key]: checked })}
-                />
-              </div>
-            ))}
-          </div>
+          <fieldset className="border-border min-w-0 border-t pt-4">
+            <legend className="pr-3 text-sm font-semibold">内网与后台访问</legend>
+            <div className="flex items-center justify-between gap-4">
+              <label htmlFor="claude-lan" className="text-sm font-medium">
+                隔离内网
+              </label>
+              <Switch
+                id="claude-lan"
+                checked={protection.isolateLan}
+                disabled={disabled}
+                onCheckedChange={(checked) => {
+                  update({ isolateLan: checked });
+                }}
+              />
+            </div>
+            <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
+              限制 Claude 直连局域网、回环和链路本地等地址。对整个应用生效。
+            </p>
+            <div className="mt-3 grid min-w-0 gap-1.5 pb-3">
+              <label htmlFor="lan-exceptions" className="text-sm">
+                允许访问的内网 IPv4
+              </label>
+              <Input
+                id="lan-exceptions"
+                disabled={disabled || !protection.isolateLan}
+                value={protection.isolateLan ? hosts : protection.lanExceptions.join(", ")}
+                placeholder="例如 192.168.1.10"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => {
+                  setHostInput(event.target.value);
+                  setError("");
+                }}
+              />
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                可留空。最多 16
+                个私有地址，用逗号分隔。例外仍需通过出口核验，换网后同一地址可能对应其他设备。
+              </p>
+            </div>
+            <div className="border-border divide-border divide-y border-t">
+              {renderControls(accessControls)}
+            </div>
+          </fieldset>
+          <fieldset className="border-border min-w-0 border-t">
+            <legend className="pr-3 text-sm font-semibold">设备与网络信息</legend>
+            <div className="divide-border divide-y">{renderControls(toggles)}</div>
+          </fieldset>
           {error && (
             <p role="alert" className="text-destructive break-words text-sm">
               {error}
@@ -235,6 +319,7 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
               disabled={disabled || !dirty}
               onClick={() => {
                 setDraft(config);
+                setHostInput(null);
                 setPreset("");
                 setError("");
               }}

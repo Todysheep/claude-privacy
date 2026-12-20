@@ -72,6 +72,11 @@ class BridgeProvider : ContentProvider() {
         val targetControl = "CP_TARGET=${target.packageName} sh $control"
         val targetFirewall = "CP_TARGET=${target.packageName} sh $firewall"
         DiagnosticEvents.record("bridge_call", "method=$method", "pid=$pid")
+        // Only the provider may choose exceptions, using the root-owned configuration.
+        fun lanPolicy(config: JSONObject? = null): String {
+            if (target != TargetApp.CLAUDE) return "open"
+            return ProtectionConfig.fromConfig(config ?: JSONObject(root("sh $control get"))).lanPolicy()
+        }
         val result = when (method) {
             "collection-start", "collection-event" -> {
                 require(target == TargetApp.CLAUDE) { "Claude collection caller required" }
@@ -101,7 +106,8 @@ class BridgeProvider : ContentProvider() {
                 val addresses = arg?.split(',') ?: throw IllegalArgumentException("Missing probe addresses")
                 // VPN Fake-IP DNS answers are valid probe destinations; only observed exits must be public.
                 if (addresses.size !in 1..32 || addresses.any { !isIpv4(it) }) throw IllegalArgumentException("Invalid probe addresses")
-                root("$targetFirewall probe $uid $pid ${addresses.joinToString(" ")}")
+                val policy = lanPolicy()
+                root("CP_LAN=$policy $targetFirewall probe $uid $pid ${addresses.joinToString(" ")}")
             }
             "observed" -> {
                 val fields = arg?.split(',').orEmpty()
@@ -122,9 +128,10 @@ class BridgeProvider : ContentProvider() {
                     ?: throw IllegalArgumentException("Invalid timezone readback")
                 val language = (parts.getOrNull(4) ?: "-").takeIf { it.matches(Regex("[A-Za-z0-9-]+")) }
                     ?: throw IllegalArgumentException("Invalid language readback")
-                val allowed = JSONObject(root("sh $control get")).getJSONArray("allowedIps")
+                val config = JSONObject(root("sh $control get"))
+                val allowed = config.getJSONArray("allowedIps")
                 requireAllowlisted(List(allowed.length(), allowed::getString), ip)
-                root("$targetFirewall allow $uid $ip $iface $country $zone $language $pid")
+                root("CP_LAN=${lanPolicy(config)} $targetFirewall allow $uid $ip $iface $country $zone $language $pid")
             }
             else -> throw IllegalArgumentException("Unknown method")
         }

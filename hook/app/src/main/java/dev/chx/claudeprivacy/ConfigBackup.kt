@@ -58,6 +58,7 @@ internal fun parseConfigBackup(text: String, defaults: JSONObject): JSONObject {
     val id = string(values, "androidId")
     require(id.isEmpty() || id.matches(Regex("[0-9a-f]{16}"))) { "Android ID 无效" }
     val spoof = objectValue("spoof")
+    if (!spoof.has("allowPlayStore")) spoof.put("allowPlayStore", false)
     if (!spoof.has("playIntegrity")) spoof.put("playIntegrity", false)
     for (key in defaults.getJSONObject("spoof").keys()) {
         require(spoof.opt(key) is Boolean) { "缺少 $key 开关" }

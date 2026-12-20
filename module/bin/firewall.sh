@@ -3,6 +3,8 @@ set -efu
 
 MODDIR=${0%/*/*}
 . "$MODDIR/bin/targets.sh"
+. "$MODDIR/bin/ipv4-rules.sh"
+lan_policy=${CP_LAN:-deny}
 target_context "${CP_TARGET:-com.anthropic.claude}"
 STATUS="$DATA_DIR/status.json"
 UID_FILE="$DATA_DIR/target-uid"
@@ -72,19 +74,8 @@ replace_ipv4() {
     now=$(/system/bin/date +%s) || return 1
     until_utc=$(/system/bin/date -u -d "@$((now + 8))" +%Y-%m-%dT%H:%M:%S) || return 1
   fi
-  {
-    printf '*filter\n-F %s\n' "$CHAIN"
-    case "$1" in
-      probe)
-        shift
-        for address in "$@"; do
-          printf -- '-A %s -d %s -p tcp --dport 443 -m time --datestop %s -j RETURN\n' "$CHAIN" "$address" "$until_utc"
-        done
-        ;;
-      allow) printf -- '-A %s -o %s -m time --datestop %s -j RETURN\n' "$CHAIN" "$2" "$until_utc" ;;
-    esac
-    printf -- '-A %s -j REJECT\nCOMMIT\n' "$CHAIN"
-  } | iptables-restore -w 5 --noflush
+  rules=$(ipv4_rules "${until_utc:-}" "$@") || return 1
+  printf '%s\n' "$rules" | iptables-restore -w 5 --noflush
 }
 
 write_status() {
@@ -212,8 +203,8 @@ case "$action" in
       case "$ip" in ''|*[!0-9.]*) echo 'Invalid probe address' >&2; exit 2 ;; esac
     done
     # Write the lease before opening any destinations, even for a probe.
-    save_lease probe "$*"
-    replace_ipv4 probe "$@"
+    save_lease probe "$lan_policy $*"
+    replace_ipv4 probe "$lan_policy" "$@"
     ip6tables -w -R "$CHAIN" 1 -j REJECT
     printf '{"state":"blocked","reason":"checking"}\n' | write_status
     trace probe_opened owner="$lease_pid"
@@ -250,8 +241,8 @@ case "$action" in
     lease_alive && [ "$lease_pid" = "${8:-}" ] || { echo 'Claude 公网 IPv4 审核进程已退出。' >&2; exit 1; }
     case "$applied_timezone" in *[!A-Za-z0-9_+./-]*) echo 'Invalid timezone readback' >&2; exit 2 ;; esac
     case "$applied_language" in *[!A-Za-z0-9-]*) echo 'Invalid language readback' >&2; exit 2 ;; esac
-    save_lease allow "$iface"
-    replace_ipv4 allow "$iface"
+    save_lease allow "$lan_policy $iface"
+    replace_ipv4 allow "$lan_policy" "$iface"
     ip6tables -w -R "$CHAIN" 1 -j REJECT
     save_observation
     { printf '{"state":"allowed"'; observation_fields; printf '}\n'; } | write_status

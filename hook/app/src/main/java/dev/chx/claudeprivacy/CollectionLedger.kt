@@ -7,8 +7,9 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal val protectionChecks = setOf("location", "nearby", "sensors", "vpn", "device_tools", "settings", "properties", "telemetry", "dynamic_code", "root")
-internal val collectionGates = setOf("setting", "property", "telemetry", "dynamic_code", "location", "nearby", "sensor", "network", "device_tool", "root")
+private val legacyChecks = setOf("location", "nearby", "sensors", "vpn", "device_tools", "settings", "properties", "telemetry", "dynamic_code", "root")
+internal val protectionChecks = legacyChecks + SensitiveRead.entries.map { it.check }
+internal val collectionGates = setOf("sensitive", "setting", "property", "telemetry", "dynamic_code", "location", "nearby", "sensor", "network", "device_tool", "root")
 private fun JSONObject.strictString(key: String): String = opt(key) as? String ?: error("Invalid collection field $key")
 private fun JSONObject.positiveLong(key: String): Long {
     val value = (opt(key) as? Number)?.toDouble() ?: error("Invalid collection field $key")
@@ -32,7 +33,9 @@ internal class CollectionLedger(context: Context) : SQLiteOpenHelper(context, "c
         val version = data.strictString("version")
         require(version.matches(Regex("[0-9.]{1,32}")))
         val checks = data.getJSONObject("checks")
-        require(checks.keys().asSequence().toSet() == protectionChecks)
+        val names = checks.keys().asSequence().toSet()
+        // Existing Hook processes may still use the previous session schema until restart.
+        require(names == protectionChecks || names == legacyChecks)
         for (key in checks.keys()) require(checks.strictString(key) in setOf("installed", "off"))
         val db = writableDatabase
         db.beginTransaction()
@@ -55,13 +58,16 @@ internal class CollectionLedger(context: Context) : SQLiteOpenHelper(context, "c
         val signal = data.strictString("signal")
         val known = data.get("known") as? Boolean ?: error("Invalid known flag")
         val action = data.strictString("action")
-        // A single event (including one from a still-running Hook 23 process) has no batch size.
+        val countable = known && action in setOf("observed", "protected") &&
+            (signal.startsWith("nearby.wifi_") || SensitiveRead.entries.any { it.signal.id == signal })
+        // Single observations from already-running older Hooks omit the batch size.
         val observations = if (data.has("observations")) {
-            require(known && signal.startsWith("nearby.wifi_") && action in setOf("observed", "protected"))
+            require(countable)
             data.positiveLong("observations").also { require(it <= Int.MAX_VALUE) }
         } else 1L
         val fingerprint = if (data.has("fingerprint")) data.strictString("fingerprint") else ""
         require(gate in collectionGates && signal.startsWith("$gate.") && signal.matches(Regex("[a-z][a-z0-9_.-]{0,95}")))
+        if (gate == "sensitive") require(countable)
         require(if (known) !signal.contains(".unknown.") else signal.matches(Regex("$gate\\.unknown\\.[0-9a-f]{16}")))
         require(action in setOf("observed", "trusted", "blocked", "protected"))
         require(fingerprint.isEmpty() || (gate == "telemetry" && known && fingerprint.matches(Regex("[0-9a-f]{64}"))))

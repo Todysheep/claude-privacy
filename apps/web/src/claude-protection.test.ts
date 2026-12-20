@@ -35,3 +35,45 @@ test("invalid protection settings never silently fall back to a permissive confi
     ).toThrow();
   }
 });
+
+test("published backups default to isolated LAN and restricted background reads, while keeping explicit choices", () => {
+  const old = {
+    mode: "off",
+    trustedSignals: [],
+    location: { enabled: false, latitude: 0, longitude: 0 },
+    nearby: true,
+    sensors: false,
+    vpn: false,
+    deviceTools: false,
+  };
+  const load = (fields: Record<string, unknown>) =>
+    parseConfig({ ...defaultConfig, claudeProtection: { ...old, ...fields } }).claudeProtection;
+  const flags = {
+    isolateLan: true,
+    backgroundCalendar: true,
+    backgroundClipboard: true,
+    backgroundLocation: true,
+    lockedAudio: true,
+  };
+  expect(load({})).toMatchObject({ ...old, ...flags, lanExceptions: [] });
+  for (const key of Object.keys(flags)) {
+    expect(load({ [key]: false })).toMatchObject({ [key]: false });
+    for (const value of [null, 1, "false"]) expect(() => load({ [key]: value })).toThrow();
+  }
+  expect(load({ lanExceptions: ["10.1.1.1", "172.31.0.1", "10.1.1.1"] })).toMatchObject({
+    lanExceptions: ["10.1.1.1", "172.31.0.1"],
+  });
+  for (const lanExceptions of [
+    null,
+    "10.0.0.1",
+    [123],
+    ["127.0.0.1"],
+    ["172.32.0.1"],
+    ["10.1.01.1"],
+    ["192.168.1.1/24"],
+    ["192.168.1.256"],
+    ["8.8.8.8"],
+    Array(17).fill("10.0.0.1"),
+  ])
+    expect(() => load({ lanExceptions })).toThrow();
+});

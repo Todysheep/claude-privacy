@@ -38,6 +38,7 @@ export interface PrivacyConfig {
     | "battery"
     | "root"
     | "packages"
+    | "allowPlayStore"
     | "screen"
     | "sentryScreenshot"
     | "sentryHierarchy"
@@ -67,6 +68,7 @@ export const spoofGroups = [
       ["battery", "电池状态"],
       ["root", "Root 痕迹"],
       ["packages", "应用存在性"],
+      ["allowPlayStore", "允许识别 Google Play 商店"],
       ["screen", "屏幕尺寸"],
     ],
   },
@@ -95,6 +97,12 @@ export function spoofPreview(
   config: PrivacyConfig,
   release = "<系统版本>",
 ): string {
+  if (key === "allowPlayStore") {
+    if (!config.spoof.packages) return "应用存在性已关闭，商店查询由系统处理。";
+    return config.spoof.allowPlayStore
+      ? "商店查询由系统处理，其他三款应用仍隐藏。"
+      : "当前隐藏商店。开启后，重启应用即可查询商店。";
+  }
   if (key === "playIntegrity")
     return config.spoof.playIntegrity
       ? integrityWarning
@@ -117,7 +125,7 @@ export function spoofPreview(
     network: "CCT 上报省略网络类型和移动子类型",
     battery: `仅旧版 Sift · ${value.batteryPercent}% · 未充电 · 健康`,
     root: "隐藏部分文件路径 · 旧版 Sift 证据列表置空",
-    packages: "隐藏指定应用 · 旧版 Sift 应用列表置空",
+    packages: "隐藏 1Password、健康数据共享和 Google 地图。商店可单独放行。",
     screen: `${value.screenWidth} × ${value.screenHeight}`,
     sentryScreenshot: "不附加截图",
     sentryHierarchy: "不附加界面层级",
@@ -229,6 +237,7 @@ export function parseConfig(value: unknown): PrivacyConfig {
   if (!data.spoof || typeof data.spoof !== "object") throw new Error("伪造设置无效");
   const spoof = {
     ...data.spoof,
+    allowPlayStore: data.spoof.allowPlayStore === undefined ? false : data.spoof.allowPlayStore,
     playIntegrity: data.spoof.playIntegrity === undefined ? false : data.spoof.playIntegrity,
   };
   const values = data.values;

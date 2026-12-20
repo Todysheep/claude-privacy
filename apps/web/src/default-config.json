@@ -27,7 +27,13 @@
     "nearby": false,
     "sensors": false,
     "vpn": false,
-    "deviceTools": true
+    "deviceTools": true,
+    "isolateLan": true,
+    "lanExceptions": [],
+    "backgroundCalendar": true,
+    "backgroundClipboard": true,
+    "backgroundLocation": true,
+    "lockedAudio": true
   },
   "spoof": {
     "timezone": true,
@@ -42,6 +48,7 @@
     "battery": true,
     "root": true,
     "packages": true,
+    "allowPlayStore": false,
     "screen": true,
     "sentryScreenshot": true,
     "sentryHierarchy": true,

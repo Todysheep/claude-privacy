@@ -8,6 +8,12 @@ export interface ClaudeProtection {
   sensors: boolean;
   vpn: boolean;
   deviceTools: boolean;
+  isolateLan: boolean;
+  lanExceptions: string[];
+  backgroundCalendar: boolean;
+  backgroundClipboard: boolean;
+  backgroundLocation: boolean;
+  lockedAudio: boolean;
 }
 
 export function mergeClaudeDraft(
@@ -23,7 +29,20 @@ export function mergeClaudeDraft(
   };
   const changed = (before: unknown, after: unknown) =>
     JSON.stringify(before) !== JSON.stringify(after);
-  for (const key of ["mode", "location", "nearby", "sensors", "vpn", "deviceTools"] as const) {
+  for (const key of [
+    "mode",
+    "location",
+    "nearby",
+    "sensors",
+    "vpn",
+    "deviceTools",
+    "isolateLan",
+    "lanExceptions",
+    "backgroundCalendar",
+    "backgroundClipboard",
+    "backgroundLocation",
+    "lockedAudio",
+  ] as const) {
     if (changed(previous.claudeProtection[key], draft.claudeProtection[key]))
       Object.assign(merged.claudeProtection, { [key]: draft.claudeProtection[key] });
   }
@@ -37,6 +56,20 @@ export function mergeClaudeDraft(
     if (previous.spoof[key] !== draft.spoof[key]) merged.spoof[key] = draft.spoof[key];
   }
   return merged;
+}
+
+function privateHost(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const parts = value.split(".");
+  if (
+    parts.length !== 4 ||
+    !parts.every((part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255)
+  )
+    return false;
+  const [a, b] = parts.map(Number);
+  return (
+    a === 10 || (a === 172 && b !== undefined && b >= 16 && b <= 31) || (a === 192 && b === 168)
+  );
 }
 
 export function parseClaudeProtection(value: unknown): ClaudeProtection {
@@ -78,7 +111,16 @@ export function parseClaudeProtection(value: unknown): ClaudeProtection {
     Math.abs(value.location.longitude) > 180
   )
     throw new Error("模拟定位需要有效的纬度（-90～90）和经度（-180～180）");
-  // Every field has been checked above; unknown fields are intentionally not persisted.
+  // Configurations through 0.2.5 omit these keys. Explicit malformed values are rejected.
+  function restriction(obj: object, key: string) {
+    if (!(key in obj)) return true;
+    const flag: unknown = Reflect.get(obj, key);
+    if (typeof flag !== "boolean") throw new Error("Claude 访问限制开关无效");
+    return flag;
+  }
+  const hosts = "lanExceptions" in value ? value.lanExceptions : [];
+  if (!Array.isArray(hosts) || hosts.length > 16 || !hosts.every(privateHost))
+    throw new Error("请填写最多 16 个内网 IPv4，仅支持 10、172.16–31 或 192.168 开头的单个地址。");
   return {
     mode: value.mode as ClaudeProtection["mode"],
     trustedSignals: [...new Set(value.trustedSignals)],
@@ -91,6 +133,12 @@ export function parseClaudeProtection(value: unknown): ClaudeProtection {
     sensors: Reflect.get(value, "sensors") === true,
     vpn: Reflect.get(value, "vpn") === true,
     deviceTools: Reflect.get(value, "deviceTools") === true,
+    isolateLan: restriction(value, "isolateLan"),
+    lanExceptions: [...new Set(hosts)],
+    backgroundCalendar: restriction(value, "backgroundCalendar"),
+    backgroundClipboard: restriction(value, "backgroundClipboard"),
+    backgroundLocation: restriction(value, "backgroundLocation"),
+    lockedAudio: restriction(value, "lockedAudio"),
   };
 }
 

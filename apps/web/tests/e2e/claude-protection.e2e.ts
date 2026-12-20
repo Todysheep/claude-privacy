@@ -90,3 +90,45 @@ test("save a coherent Claude region and guard mode, then disable the environment
     page.getByText("浏览器预览无法读取原生台账，请在手机模块 WebUI 中查看。"),
   ).toBeVisible();
 });
+
+test("local network exceptions are explicit and background controls save independently", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    (config) => {
+      if (!localStorage.getItem("claude-privacy-preview"))
+        localStorage.setItem("claude-privacy-preview", JSON.stringify(config));
+    },
+    {
+      ...defaults,
+      allowedIps: ["8.8.4.4"],
+      values: { ...defaults.values, androidId: "0123456789abcdef" },
+    },
+  );
+  await page.goto("/", { waitUntil: "networkidle" });
+  const form = page.getByRole("form", { name: "Claude 保护配置" });
+  const lan = form.getByRole("switch", { name: "隔离内网" });
+  const hosts = form.getByLabel("允许访问的内网 IPv4");
+  const save = form.getByRole("button", { name: "保存 Claude 保护" });
+  await expect(lan).toBeChecked();
+  await hosts.fill("8.8.8.8");
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText("内网 IPv4");
+  await hosts.fill("192.168.1.9, 10.0.0.5");
+  await lan.uncheck();
+  await expect(hosts).toBeDisabled();
+  await lan.check();
+  for (const name of ["限制后台日历", "限制后台剪贴板", "隐藏后台坐标", "锁屏静音"]) {
+    const toggle = form.getByRole("switch", { name });
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+  }
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(hosts).toHaveValue("192.168.1.9, 10.0.0.5");
+  await expect(form.getByRole("switch", { name: "限制后台日历" })).not.toBeChecked();
+  await lan.uncheck();
+  await form.getByRole("button", { name: "放弃修改" }).click();
+  await expect(lan).toBeChecked();
+});

@@ -10,12 +10,20 @@ const checkNames = [
   "telemetry",
   "dynamic_code",
 ] as const;
-export type ProtectionCheck = (typeof checkNames)[number];
+const readChecks = [
+  "background_calendar",
+  "background_clipboard",
+  "background_location",
+  "locked_audio",
+] as const;
+type ReadCheck = (typeof readChecks)[number];
+export type ProtectionCheck = (typeof checkNames)[number] | ReadCheck;
 export interface CollectionSession {
   id: number;
   version: string;
   mode: "off" | "observe" | "block";
-  checks: Record<ProtectionCheck, "installed" | "off">;
+  checks: Record<(typeof checkNames)[number], "installed" | "off"> &
+    Partial<Record<ReadCheck, "installed" | "off">>;
   startedAt: number;
 }
 export interface CollectionEvent {
@@ -70,10 +78,14 @@ export function parseCollectionReport(input: unknown): CollectionReport {
     if (typeof row.version !== "string" || !/^[0-9.]{1,32}$/.test(row.version))
       throw new Error("Claude 台账应用版本无效");
     const checks = object(row.checks);
+    // Persisted sessions from Hook 27 and earlier have no background-read checks.
+    const names = readChecks.some((key) => key in checks)
+      ? [...checkNames, ...readChecks]
+      : checkNames;
     const normalized = Object.fromEntries(
-      checkNames.map((key) => [key, choice(checks[key], ["installed", "off"])]),
+      names.map((key) => [key, choice(checks[key], ["installed", "off"])]),
     );
-    // All keys are constructed from checkNames and every value is validated above.
+    // All keys are constructed from validated check lists and every value is validated above.
     return {
       id: integer(row.id, 1),
       version: row.version,
@@ -96,6 +108,7 @@ export function parseCollectionReport(input: unknown): CollectionReport {
     )
       throw new Error("Claude 台账信号无效");
     const gate = choice(row.gate, [
+      "sensitive",
       "setting",
       "property",
       "telemetry",
@@ -108,6 +121,10 @@ export function parseCollectionReport(input: unknown): CollectionReport {
       "root",
     ]);
     if (
+      (gate === "sensitive" &&
+        (!row.known ||
+          !signalLabels.has(row.signal) ||
+          (row.action !== "observed" && row.action !== "protected"))) ||
       !row.signal.startsWith(`${gate}.`) ||
       (!row.known && !new RegExp(`^${gate}\\.unknown\\.[0-9a-f]{16}$`).test(row.signal)) ||
       (row.known && row.signal.includes(".unknown."))
@@ -130,7 +147,11 @@ export function parseCollectionReport(input: unknown): CollectionReport {
   return { schemaVersion: 1, sessions, events };
 }
 
-const wifiSignals = new Map([
+const signalLabels = new Map([
+  ["sensitive.calendar", "后台日历查询"],
+  ["sensitive.clipboard", "后台剪贴板读取"],
+  ["sensitive.coordinates", "后台坐标读取"],
+  ["sensitive.locked_audio", "锁屏录音时段"],
   ["nearby.wifi_state", "Wi-Fi 开关状态"],
   ["nearby.wifi_band", "Wi-Fi 支持的频段"],
   ["nearby.wifi_standard", "Wi-Fi 无线标准"],
@@ -140,10 +161,14 @@ const wifiSignals = new Map([
 ]);
 
 export function collectionSignalLabel(signal: string): string {
-  return wifiSignals.get(signal) ?? signal;
+  return signalLabels.get(signal) ?? signal;
 }
 
 export const protectionCheckLabels: Record<ProtectionCheck, string> = {
+  background_calendar: "后台日历",
+  background_clipboard: "后台剪贴板",
+  background_location: "后台坐标",
+  locked_audio: "锁屏静音",
   location: "模拟定位",
   nearby: "Wi-Fi 与蓝牙",
   sensors: "传感器",
