@@ -8,7 +8,7 @@ cleanup() {
   if [ -n "$app" ]; then kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true; fi
   if [ -n "$supervisor" ]; then kill -KILL "$supervisor" 2>/dev/null || true; fi
   if [ -n "$watcher" ]; then kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true; fi
-  rm -f "$work/bin/firewall.sh" "$work/bin/targets.sh" "$work/mock/"* "$work/data/aibo/"*
+  rm -f "$work/bin/firewall.sh" "$work/bin/targets.sh" "$work/bin/ipv4-rules.sh" "$work/mock/"* "$work/data/aibo/"*
   for file in firewall.lock supervisor.lock watch.lock watch.log process-lease watch-owner target-uid status.json status-revision observed-exit ipv4 test-app bridge-prepared; do
     rm -f "$work/data/$file"
   done
@@ -23,6 +23,8 @@ export TEST_DATA_DIR="$work/data"
 source=${1:-"$(dirname "$0")/../module/bin/firewall.sh"}
 sed -e 's|^DATA_DIR=.*|DATA_DIR="$TEST_DATA_DIR"|' -e "s|/system/bin/content|$work/mock/content|" "$source" > "$work/bin/firewall.sh"
 sed 's|^DATA_ROOT=.*|DATA_ROOT="$TEST_DATA_DIR"|' "$(dirname "$source")/targets.sh" > "$work/bin/targets.sh"
+
+cp "$(dirname "$source")/ipv4-rules.sh" "$work/bin/"
 
 # Exercise the module state machine with real PIDs, without touching the host firewall.
 shell=$(command -v sh)
@@ -61,6 +63,7 @@ run ensure-watch
 printf '%s\n' "$app" > "$TEST_DATA_DIR/test-app"
 wait_for test -s "$TEST_DATA_DIR/bridge-prepared"
 run probe "$app" 8.8.4.4
+grep -Fq -- "-d 192.168.0.0/16 -j REJECT" "$TEST_DATA_DIR/ipv4"
 test "$(run watch-status)" = running
 read -r watcher _ < "$TEST_DATA_DIR/watch-owner"
 supervisor=$(awk '/^PPid:/{print $2}' "/proc/$watcher/status")
@@ -69,6 +72,11 @@ run observed 8.8.4.4 JP Asia/Tokyo
 run allow 8.8.4.4 wlan0 JP Asia/Tokyo en-US "$app"
 grep -q '"state":"allowed"' "$TEST_DATA_DIR/status.json"
 grep -q -- '-o wlan0 -m time --datestop .* -j RETURN' "$TEST_DATA_DIR/ipv4"
+CP_LAN=deny,192.168.3.8 run allow 8.8.4.4 wlan0 JP Asia/Tokyo en-US "$app"
+grep -Fq -- "-d 192.168.3.8 -o wlan0 -m time" "$TEST_DATA_DIR/ipv4"
+: > "$TEST_DATA_DIR/ipv4"
+wait_for grep -Fq -- "-d 192.168.3.8 -o wlan0 -m time" "$TEST_DATA_DIR/ipv4"
+grep -Fq -- "-d 10.0.0.0/8 -j REJECT" "$TEST_DATA_DIR/ipv4"
 CP_TARGET=com.anthropic.aibo sh "$work/bin/firewall.sh" block 10220 startup
 test "$(CP_TARGET=com.anthropic.aibo sh "$work/bin/firewall.sh" watch-status)" = stopped
 test "$(run watch-status)" = running

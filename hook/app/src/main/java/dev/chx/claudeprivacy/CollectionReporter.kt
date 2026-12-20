@@ -8,11 +8,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 
 internal class CollectionReporter(private val context: Context) {
     @Volatile private var session = 0L
     private val seen = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    private val wifiCounts = ConcurrentHashMap<CollectionSignal, WifiReadCounter>()
+    private val counts = ConcurrentHashMap<CollectionSignal, ReadCounter>()
     private val executor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(128),
         { task -> Thread(task, "ClaudePrivacyLedger").apply { isDaemon = true } })
 
@@ -23,10 +25,11 @@ internal class CollectionReporter(private val context: Context) {
         session = call("collection-start", payload.toString()).toLong().also { require(it > 0) }
     }
 
-    fun recordWifi(read: WifiRead) {
-        if (read.action == CollectionAction.IGNORED || session == 0L) return
-        val counter = wifiCounts.computeIfAbsent(read.signal) { signal ->
-            WifiReadCounter(executor) { count -> write("nearby", signal, read.action, "", count) }
+    fun recordRead(signal: CollectionSignal, action: CollectionAction) {
+        if (action == CollectionAction.IGNORED || session == 0L) return
+        // Protection settings and therefore the action are fixed for a process session.
+        val counter = counts.computeIfAbsent(signal) {
+            ReadCounter(executor) { count -> write(signal.id.substringBefore('.'), signal, action, "", count) }
         }
         try { counter.record() }
         catch (_: RejectedExecutionException) { DiagnosticEvents.record("collection_queue_full") }
@@ -56,4 +59,18 @@ internal class CollectionReporter(private val context: Context) {
     private fun call(method: String, payload: String): String = context.contentResolver.call(
         Uri.parse("content://dev.chx.claudeprivacy.bridge"), method, payload, null,
     )?.getString("result") ?: error("Collection ledger unavailable")
+}
+
+internal class ReadCounter(private val executor: Executor, private val write: (Int) -> Unit) {
+    private val pending = AtomicInteger()
+
+    fun record() {
+        // A burst of reads needs one queued ledger write per category.
+        if (pending.incrementAndGet() != 1) return
+        try { executor.execute { write(pending.getAndSet(0)) } }
+        catch (busy: RejectedExecutionException) {
+            pending.set(0)
+            throw busy
+        }
+    }
 }

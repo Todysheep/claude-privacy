@@ -646,7 +646,8 @@ class HookEntry : IXposedHookLoadPackage {
                     onFailure = { DiagnosticEvents.record("collection_block_failed") },
                 )
             }.install(lpparam.classLoader)
-            reporter.start(protection, environment + collection)
+            val sensitive = SensitiveReadHooks(context, protection, reporter) { foreground.get() }.install()
+            reporter.start(protection, environment + collection + sensitive)
         }
     }
 

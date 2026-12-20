@@ -146,7 +146,7 @@ internal class EnvironmentHooks(
                     if (ProtectionScope.internal) return
                     if (read.replacement != null) param.result = read.replacement
                     // Throwing from a before-hook would let Xposed discard the protected result.
-                    try { reporter.recordWifi(read) }
+                    try { reporter.recordRead(read.signal, read.action) }
                     catch (_: RuntimeException) { DiagnosticEvents.record("wifi_observation_failed") }
                 }
             })

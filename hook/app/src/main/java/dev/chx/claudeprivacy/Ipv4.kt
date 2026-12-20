@@ -15,3 +15,9 @@ fun isPublicIpv4(value: String): Boolean {
         a == 192 && b == 0 && c in 0..2 || a == 198 && b in 18..19 ||
         a == 198 && b == 51 && c == 100 || a == 203 && b == 0 && c == 113)
 }
+
+internal fun isPrivateLanHost(value: String): Boolean {
+    if (!isIpv4(value)) return false
+    val (a, b) = value.split('.').map(String::toInt)
+    return a == 10 || a == 172 && b in 16..31 || a == 192 && b == 168
+}

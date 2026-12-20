@@ -56,7 +56,7 @@ class WifiPrivacyTest {
         val queue = ArrayDeque<Runnable>()
         val written = mutableListOf<Int>()
         var busy = true
-        val counter = WifiReadCounter(Executor { task ->
+        val counter = ReadCounter(Executor { task ->
             if (busy) throw RejectedExecutionException()
             queue.add(task)
         }) { count -> written.add(count) }

@@ -27,7 +27,13 @@
     "nearby": false,
     "sensors": false,
     "vpn": false,
-    "deviceTools": true
+    "deviceTools": true,
+    "isolateLan": true,
+    "lanExceptions": [],
+    "backgroundCalendar": true,
+    "backgroundClipboard": true,
+    "backgroundLocation": true,
+    "lockedAudio": true
   },
   "spoof": {
     "timezone": true,

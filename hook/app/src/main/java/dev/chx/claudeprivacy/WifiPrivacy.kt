@@ -4,9 +4,6 @@ import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import java.lang.reflect.Method
-import java.util.concurrent.Executor
-import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.atomic.AtomicInteger
 
 internal data class WifiRead(val signal: CollectionSignal, val replacement: Any?, val action: CollectionAction)
 
@@ -44,18 +41,4 @@ internal fun wifiReads(config: ProtectionConfig): Map<Method, WifiRead> = buildM
     // Android WifiInfo uses these initial values before a link is available.
     add(info, "getFrequency", "link", -1)
     add(info, "getRssi", "link", -127)
-}
-
-internal class WifiReadCounter(private val executor: Executor, private val write: (Int) -> Unit) {
-    private val pending = AtomicInteger()
-
-    fun record() {
-        // A burst of capability checks needs one queued ledger write per category.
-        if (pending.incrementAndGet() != 1) return
-        try { executor.execute { write(pending.getAndSet(0)) } }
-        catch (busy: RejectedExecutionException) {
-            pending.set(0)
-            throw busy
-        }
-    }
 }

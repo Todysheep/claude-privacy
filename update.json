@@ -1,6 +1,6 @@
 {
-  "version": "0.2.5-dev",
-  "versionCode": 33,
-  "zipUrl": "https://github.com/chxcodepro/claude-privacy/releases/download/v0.2.5/claude-privacy-0.2.5-dev.zip",
-  "changelog": "https://raw.githubusercontent.com/chxcodepro/claude-privacy/v0.2.5/CHANGELOG.zh.md"
+  "version": "0.2.6-dev",
+  "versionCode": 34,
+  "zipUrl": "https://github.com/chxcodepro/claude-privacy/releases/download/v0.2.6/claude-privacy-0.2.6-dev.zip",
+  "changelog": "https://raw.githubusercontent.com/chxcodepro/claude-privacy/v0.2.6/CHANGELOG.zh.md"
 }
