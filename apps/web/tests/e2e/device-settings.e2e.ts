@@ -2,6 +2,44 @@ import { expect, test } from "@playwright/test";
 
 import defaults from "../../src/default-config.json" with { type: "json" };
 
+test("allow only Google Play Store while keeping other package queries protected", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    (config) => {
+      if (!localStorage.getItem("claude-privacy-preview"))
+        localStorage.setItem("claude-privacy-preview", JSON.stringify(config));
+    },
+    {
+      ...defaults,
+      allowedIps: ["8.8.4.4"],
+      values: { ...defaults.values, androidId: "0123456789abcdef" },
+    },
+  );
+  await page.goto("/", { waitUntil: "networkidle" });
+  const store = page.getByRole("switch", { name: "允许识别 Google Play 商店" });
+  const packages = page.getByRole("switch", { name: "应用存在性" });
+  const install = page.getByRole("button", { name: "安装", exact: true });
+  await expect(store).toBeDisabled();
+  await install.click();
+  await expect(store).not.toBeChecked();
+  await store.check();
+  await expect(packages).toBeChecked();
+  await expect(page.getByRole("switch", { name: "阻止 Play Integrity" })).not.toBeChecked();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(store).toBeChecked();
+  await install.click();
+  await packages.uncheck();
+  await expect(store).toBeDisabled();
+  await expect(page.getByText("应用存在性已关闭，商店查询由系统处理。")).toBeVisible();
+  await packages.check();
+  await expect(store).toBeChecked();
+  await store.uncheck();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(store).not.toBeChecked();
+  await expect(packages).toBeChecked();
+});
+
 test("choose a time zone and preview randomized identity before saving", async ({ page }, info) => {
   await page.addInitScript(
     (config) => {

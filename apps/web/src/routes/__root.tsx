@@ -18,13 +18,13 @@ const RootLayout = () => (
     scriptProps={{ type: "application/json" }}
   >
     <HeadContent />
-    <div className="grid min-h-svh grid-rows-[auto_1fr]">
+    <div className="manager min-h-svh">
       <Header />
-      <main className="mx-auto w-full max-w-xl px-4 py-7 sm:py-10">
+      <main className="manager-body">
         <Outlet />
       </main>
     </div>
-    <Toaster richColors />
+    <Toaster richColors position="top-center" visibleToasts={1} duration={2300} />
   </ThemeProvider>
 );
 

@@ -1,3 +1,4 @@
+import { ScrollText } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@claude-privacy/ui/components/button";
@@ -68,11 +69,13 @@ export function CollectionReportPanel({ config, disabled, hookReady, onSave }: P
   return (
     <section
       aria-labelledby="collection-report-title"
-      className="border-border grid gap-4 border-t pt-7"
+      id="ledger"
+      tabIndex={-1}
+      className="manager-card grid gap-4"
     >
       <div className="grid gap-2">
         <h2 id="collection-report-title" className="text-base font-semibold tracking-tight">
-          目标视角与台账
+          <ScrollText aria-hidden="true" /> 目标视角与台账
         </h2>
         <p className="text-muted-foreground text-sm leading-relaxed">
           查看 Claude 实际触发的采集信号与元数据变化。保护状态只表示 Hook

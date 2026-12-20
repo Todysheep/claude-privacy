@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@claude-privacy/ui/components/button";
@@ -113,11 +114,13 @@ export function ClaudeProtectionPanel({ config, disabled, hookReady, onSave }: P
     <>
       <section
         aria-labelledby="claude-protection-title"
-        className="border-border grid gap-5 border-t pt-7"
+        id="protection"
+        tabIndex={-1}
+        className="manager-card grid gap-5"
       >
         <div className="grid gap-2">
           <h2 id="claude-protection-title" className="text-base font-semibold tracking-tight">
-            Claude 环境与采集保护
+            <ShieldCheck aria-hidden="true" /> Claude 环境与采集保护
           </h2>
           <p className="text-muted-foreground text-sm leading-relaxed">
             仅用于 Claude。保存后完全关闭并重开应用；关闭环境开关并重启后恢复系统读取。出口仍须通过

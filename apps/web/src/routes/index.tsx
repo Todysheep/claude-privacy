@@ -1,5 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Dice5, ExternalLink, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Activity,
+  ArrowDownUp,
+  ArrowUpRight,
+  Box,
+  CircleCheck,
+  CircleDashed,
+  Dice5,
+  ExternalLink,
+  Globe2,
+  Languages,
+  LockKeyhole,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Store,
+  Trash2,
+  Waypoints,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,6 +29,7 @@ import { Switch } from "@claude-privacy/ui/components/switch";
 import { ClaudeProtectionPanel } from "#src/components/claude-protection-panel.tsx";
 import { ConfigTransfer } from "#src/components/config-transfer.tsx";
 import { DiagnosticsButton } from "#src/components/diagnostics-button.tsx";
+import { ManagerNavigation, showPanel } from "#src/components/manager-navigation.tsx";
 import { TimezonePicker } from "#src/components/timezone-picker.tsx";
 import { randomizeBuild, randomizeDevice } from "#src/device-profile.ts";
 import {
@@ -391,20 +411,27 @@ function HomePage() {
   if (!setupComplete) {
     const step = !hookInstalled ? 1 : !rootReady ? 2 : 3;
     return (
-      <section
-        aria-labelledby="setup-title"
-        className="bg-card grid gap-5 rounded-xl border p-5 shadow-xs sm:p-6"
-      >
+      <section aria-labelledby="setup-title" className="manager-card setup-panel grid gap-5">
         <div className="grid gap-2">
-          <p className="text-muted-foreground text-sm tabular-nums">{step} / 3</p>
+          <div className="setup-progress">
+            <ShieldCheck aria-hidden="true" />
+            <span>首次设置</span>
+            <span className="ml-auto text-sm tabular-nums">{step} / 3</span>
+          </div>
+          <progress className="mb-4 w-full" aria-label="设置进度" value={step} max={3} />
           <h1 id="setup-title" className="text-xl font-semibold tracking-tight">
             {step === 1 ? "安装后壳" : step === 2 ? "授予 Root 权限" : "允许出口 IPv4"}
           </h1>
         </div>
         {step === 1 ? (
-          <Button disabled={busy} onClick={() => void setupHook()}>
-            {busy ? "正在安装…" : "安装 Claude Hook"}
-          </Button>
+          <>
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              安装模块内置的 Claude Hook，随后授予 Root 权限并设置允许的公网 IPv4。
+            </p>
+            <Button disabled={busy} onClick={() => void setupHook()}>
+              {busy ? "正在安装…" : "安装 Claude Hook"}
+            </Button>
+          </>
         ) : step === 2 ? (
           <>
             <p className="text-muted-foreground text-sm leading-relaxed">
@@ -434,6 +461,8 @@ function HomePage() {
   const emptyAllowlist = config.allowedIps.length === 0;
   const status = gateForDisplay(config.allowedIps, recordedStatus, watchdog);
   const allowed = status.state === "allowed";
+  const locked = !emptyAllowlist && status.state === "blocked";
+  const StatusIcon = allowed ? CircleCheck : locked ? LockKeyhole : CircleDashed;
   const summary = emptyAllowlist
     ? "待添加 IPv4"
     : allowed
@@ -480,53 +509,69 @@ function HomePage() {
     </Button>
   );
   return (
-    <div className="grid gap-8 pb-12">
-      <section
-        aria-label="访问状态"
-        className="bg-card border-border grid gap-3 rounded-xl border p-5 shadow-xs"
-      >
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className={`size-2.5 rounded-full ${emptyAllowlist || status.state === "unconfigured" ? "bg-muted-foreground" : "bg-success"}`}
-            />
-            <h1 className="text-lg font-semibold tracking-tight">{summary}</h1>
+    <div className="manager-panels">
+      <ManagerNavigation />
+      <section aria-label="访问状态" id="overview" tabIndex={-1} className="overview grid gap-3">
+        <div className="gate-card" data-state={allowed ? "allowed" : locked ? "locked" : "waiting"}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <StatusIcon className="size-8 shrink-0" aria-hidden="true" strokeWidth={1.8} />
+              <h1 className="text-[1.35rem] font-semibold tracking-tight">{summary}</h1>
+            </div>
+            <Button
+              aria-label="刷新状态"
+              disabled={busy || detecting}
+              onClick={() => void reload(true)}
+              size="icon"
+              variant="ghost"
+            >
+              <RefreshCw
+                className={`size-4 ${busy ? "animate-spin motion-reduce:animate-none" : ""}`}
+              />
+            </Button>
           </div>
-          <Button
-            aria-label="刷新状态"
-            disabled={busy || detecting}
-            onClick={() => void reload(true)}
-            size="icon"
-            variant="ghost"
-          >
-            <RefreshCw
-              className={`size-4 ${busy ? "animate-spin motion-reduce:animate-none" : ""}`}
-            />
-          </Button>
+          {!emptyAllowlist && (
+            <p className="mt-2 text-sm leading-relaxed break-words">
+              {status.ip
+                ? [status.ip, config.ipRegions[status.ip], statusReason].filter(Boolean).join(" · ")
+                : statusReason ||
+                  (status.state === "unconfigured"
+                    ? serviceReady
+                      ? "Claude 服务可达 · 等待应用核验"
+                      : "打开 Claude 核验当前出口"
+                    : "等待核验")}
+            </p>
+          )}
+          <div className="gate-footer">
+            <span>Android {systemRelease || "—"}</span>
+            <span>{hookVersion ? `Hook ${hookVersion}` : "Hook 未安装"}</span>
+          </div>
         </div>
-        {!emptyAllowlist && (
-          <p className="text-muted-foreground text-sm">
-            {status.ip
-              ? [status.ip, config.ipRegions[status.ip], statusReason].filter(Boolean).join(" · ")
-              : statusReason ||
-                (status.state === "unconfigured"
-                  ? serviceReady
-                    ? "Claude 服务可达 · 等待应用核验"
-                    : "打开 Claude 核验当前出口"
-                  : "等待核验")}
-          </p>
-        )}
-        <div className="border-border flex items-center justify-between gap-3 border-t pt-3">
-          <div className="grid gap-1">
-            <span className="text-sm font-medium">出口守护</span>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="manager-tile">
+            <span>
+              <Activity aria-hidden="true" />
+              出口守护
+            </span>
             <span
               role="status"
-              className={`text-sm ${watchdog === "running" ? "text-success" : "text-muted-foreground"}`}
+              className={`tile-value ${watchdog === "running" ? "text-success" : ""}`}
             >
               {watchdog === "running" ? "运行中" : watchdog === "stopped" ? "已停止" : "未确认"}
             </span>
           </div>
+          <button type="button" className="manager-tile" onClick={() => showPanel("allowed-list")}>
+            <span>
+              <Globe2 aria-hidden="true" />
+              出口列表
+              <ArrowUpRight className="ml-auto" aria-hidden="true" />
+            </span>
+            <span className="tile-value">
+              {config.allowedIps.length} <small>个 IPv4</small>
+            </span>
+          </button>
+        </div>
+        <div className="manager-actions">
           <Button
             disabled={busy || startingWatchdog || watchdog === "running"}
             onClick={() => void startExitGuard()}
@@ -535,8 +580,8 @@ function HomePage() {
           >
             {startingWatchdog ? "正在启动…" : "启动守护"}
           </Button>
+          <DiagnosticsButton />
         </div>
-        <DiagnosticsButton />
       </section>
 
       {!emptyAllowlist && status.detail && !error && (
@@ -546,8 +591,15 @@ function HomePage() {
       )}
 
       {!hookInstalled && (
-        <section className="border-border bg-muted/60 flex items-center justify-between gap-3 rounded-lg border p-4">
-          <p className="text-sm">LSPosed Hook</p>
+        <section
+          id="hook-setup"
+          tabIndex={-1}
+          className="manager-card flex items-center justify-between gap-3"
+        >
+          <p className="flex items-center gap-2 text-sm">
+            <Box aria-hidden="true" className="text-primary size-5" />
+            LSPosed Hook
+          </p>
           <Button disabled={busy} onClick={() => void setupHook()} size="sm">
             {hookVersion > 0 ? "更新 Hook" : "安装"}
           </Button>
@@ -568,9 +620,15 @@ function HomePage() {
         </p>
       )}
 
-      <section className="grid gap-4" aria-labelledby="allowed-title">
+      <section
+        className="manager-card grid gap-4"
+        id="allowed-list"
+        tabIndex={-1}
+        aria-labelledby="allowed-title"
+      >
         <div className="flex items-center justify-between gap-3">
           <h2 id="allowed-title" className="text-base font-semibold tracking-tight">
+            <Globe2 aria-hidden="true" />
             允许的公网 IPv4
           </h2>
           {!emptyAllowlist && addButton}
@@ -581,10 +639,10 @@ function HomePage() {
             {addButton}
           </div>
         ) : (
-          <ul className="border-border divide-border divide-y rounded-lg border">
+          <ul className="divide-border divide-y">
             {config.allowedIps.map((ip) => (
-              <li className="flex items-center gap-3 px-3 py-2.5" key={ip}>
-                <div className="grid gap-0.5">
+              <li className="flex items-center gap-3 py-1.5" key={ip}>
+                <div className="grid min-w-0 gap-0.5 break-words">
                   <span className="font-mono text-sm">{ip}</span>
                   {config.ipRegions[ip] && (
                     <span className="text-muted-foreground text-xs">{config.ipRegions[ip]}</span>
@@ -618,8 +676,27 @@ function HomePage() {
         {adding && <div className="bg-muted/60 grid gap-4 rounded-lg p-4">{ipForm}</div>}
       </section>
 
-      <section className="border-border grid gap-5 border-t pt-7" aria-labelledby="identity-title">
+      <button
+        type="button"
+        className="store-shortcut"
+        onClick={() => showPanel(hookInstalled ? "package-settings" : "hook-setup")}
+      >
+        <Store aria-hidden="true" />
+        <span>Google Play 商店</span>
+        <span className="ml-auto text-sm">
+          {!hookInstalled
+            ? hookVersion
+              ? "待更新 Hook"
+              : "待安装 Hook"
+            : !config.spoof.packages || config.spoof.allowPlayStore
+              ? "系统查询"
+              : "已隐藏"}
+        </span>
+        <ArrowUpRight aria-hidden="true" />
+      </button>
+      <section className="manager-card grid gap-5" aria-labelledby="identity-title">
         <h2 id="identity-title" className="text-base font-semibold tracking-tight">
+          <Languages aria-hidden="true" />
           地区与语言
         </h2>
         <div className="grid gap-3">
@@ -733,20 +810,38 @@ function HomePage() {
       {spoofGroups.map((group) => (
         <section
           aria-label={group.title}
-          className="border-border grid gap-1 border-t pt-6"
+          id={group.title === "设备与网络" ? "device" : "diagnostics"}
+          tabIndex={-1}
+          className="manager-card grid gap-1"
           key={group.title}
         >
-          <h2 className="mb-2 text-base font-semibold tracking-tight">{group.title}</h2>
+          <h2 className="mb-2 text-base font-semibold tracking-tight">
+            {group.title === "设备与网络" ? (
+              <Smartphone aria-hidden="true" />
+            ) : (
+              <Waypoints aria-hidden="true" />
+            )}
+            {group.title}
+          </h2>
           {group.items.map(([key, label]) => {
             const editable = key in editFields ? (key as EditableKey) : null;
             return (
-              <div className="grid gap-2 py-3" key={key}>
+              <div
+                className="setting-row grid gap-2 py-3"
+                key={key}
+                id={key === "packages" ? "package-settings" : undefined}
+                tabIndex={key === "packages" ? -1 : undefined}
+              >
                 <div className="flex items-center justify-between gap-4">
                   <p className="text-sm font-medium">{label}</p>
                   <Switch
                     aria-label={label}
                     checked={config.spoof[key]}
-                    disabled={busy || (key === "playIntegrity" && !hookInstalled)}
+                    disabled={
+                      busy ||
+                      (key === "playIntegrity" && !hookInstalled) ||
+                      (key === "allowPlayStore" && (!hookInstalled || !config.spoof.packages))
+                    }
                     onCheckedChange={(checked) => {
                       if (
                         key === "playIntegrity" &&
@@ -760,7 +855,9 @@ function HomePage() {
                 </div>
                 <div className="flex min-w-0 items-start justify-between gap-2">
                   <p className="text-muted-foreground min-w-0 text-sm text-balance wrap-anywhere">
-                    {spoofPreview(key, config, systemRelease || "<系统版本>")}
+                    {key === "allowPlayStore" && !hookInstalled
+                      ? "请先安装或更新 Hook，再设置商店例外。"
+                      : spoofPreview(key, config, systemRelease || "<系统版本>")}
                   </p>
                   {editable && (
                     <Button
@@ -865,11 +962,9 @@ function HomePage() {
           })}
         </section>
       ))}
-      <section
-        aria-labelledby="config-transfer-title"
-        className="border-border grid gap-4 border-t pt-6"
-      >
+      <section aria-labelledby="config-transfer-title" className="manager-card grid gap-4">
         <h2 id="config-transfer-title" className="text-base font-semibold tracking-tight">
+          <ArrowDownUp aria-hidden="true" />
           配置迁移
         </h2>
         <ConfigTransfer disabled={busy || detecting || !hookInstalled} />

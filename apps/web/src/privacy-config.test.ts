@@ -21,6 +21,17 @@ test("existing installations without cached IP timezones keep the rest of their 
   expect(parseConfig(previous)).toEqual({ ...previous, ipTimezones });
 });
 
+test("Play Store visibility requires an explicit boolean opt-in, including in old backups", () => {
+  const { allowPlayStore, ...legacy } = defaultConfig.spoof;
+  expect(allowPlayStore).toBe(false);
+  expect(parseConfig({ ...defaultConfig, spoof: legacy }).spoof.allowPlayStore).toBe(false);
+  for (const invalid of ["true", 1, null]) {
+    expect(() =>
+      parseConfig({ ...defaultConfig, spoof: { ...legacy, allowPlayStore: invalid } }),
+    ).toThrow(/allowPlayStore/);
+  }
+});
+
 test("Play Integrity blocking stays off by default and for existing configurations", () => {
   const { playIntegrity, ...previousFlags } = defaultConfig.spoof;
   expect(playIntegrity).toBe(false);

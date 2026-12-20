@@ -1,0 +1,547 @@
+:root {
+  --background: #f2f5f8;
+  --foreground: #192127;
+  --primary: #185e87;
+  --primary-foreground: #fff;
+  --muted-foreground: #505e68;
+  --border: #e1e7ec;
+  --input: #bfcbd3;
+  --ring: #387ba2;
+  --success: #126951;
+  --accent: #dceefd;
+  --accent-foreground: #133e59;
+  --tonal: #d5eaff;
+  --tonal-ink: #103b5b;
+  --nav-surface: #e8eef4;
+  --surface-soft: #e8f1f9;
+  --radius: 1rem;
+}
+
+.dark {
+  --background: #101418;
+  --foreground: #e2e9ef;
+  --card: #1d242a;
+  --primary: #9dccf5;
+  --primary-foreground: #06344e;
+  --muted-foreground: #b4c1cc;
+  --border: #343e46;
+  --input: #505e69;
+  --ring: #87bde2;
+  --success: #86d8be;
+  --accent: #254355;
+  --accent-foreground: #d0ebff;
+  --tonal: #184664;
+  --tonal-ink: #daeeff;
+  --nav-surface: #1b2228;
+  --surface-soft: #202f3a;
+}
+
+html {
+  scroll-padding-block: 5rem calc(6rem + env(safe-area-inset-bottom));
+}
+
+.manager {
+  --gutter: clamp(14px, 4vw, 24px);
+  --card-pad: clamp(17px, 4.8vw, 24px);
+  --curve: 24px;
+}
+
+.manager-body {
+  width: min(100%, 740px);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.manager-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--background);
+  padding-top: env(safe-area-inset-top);
+}
+
+.manager-header > div {
+  min-height: 68px;
+}
+
+.manager-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+}
+
+.manager-card,
+.gate-card,
+.manager-tile,
+.store-shortcut {
+  min-width: 0;
+  border-radius: var(--curve);
+  background: var(--card);
+  padding: var(--card-pad);
+}
+
+.manager-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.manager-card h2 svg,
+.store-shortcut svg,
+.manager-tile svg {
+  color: var(--primary);
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+}
+
+.manager-card [data-slot="button"],
+.manager-actions [data-slot="button"],
+.manager-header [data-slot="button"] {
+  min-height: 38px;
+  border-radius: 100px;
+}
+
+.manager-card [data-slot="switch"][data-size="default"] {
+  width: 46px;
+  height: 28px;
+  padding-inline: 3px;
+  border: 2px solid transparent;
+}
+
+.manager-card [data-slot="switch"][data-unchecked] {
+  border-color: var(--muted-foreground);
+  background-color: var(--background);
+}
+
+.manager-card [data-slot="switch"] [data-slot="switch-thumb"] {
+  width: 20px;
+  height: 20px;
+  background-color: var(--primary-foreground);
+}
+
+.manager-card [data-slot="switch-thumb"][data-checked] {
+  translate: 16px 0;
+}
+
+.manager-card [data-slot="switch-thumb"][data-unchecked] {
+  background-color: var(--muted-foreground);
+  transform: scale(0.8);
+}
+
+.setting-row + .setting-row {
+  border-top: 1px solid var(--border);
+}
+
+.manager-card select,
+.manager-card [data-slot="input"] {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+  border-radius: 14px;
+}
+
+.manager-card > *,
+.manager-card form,
+.manager-card form > *,
+.setting-row > * {
+  min-width: 0;
+}
+
+.setup-panel {
+  max-width: 520px;
+  margin: clamp(18px, 8vh, 90px) auto;
+  padding: clamp(20px, 5vw, 32px);
+}
+
+.setup-progress,
+.gate-footer,
+.manager-actions,
+.store-shortcut,
+.manager-tile > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.setup-progress {
+  color: var(--primary);
+  margin-bottom: 8px;
+}
+
+.setup-panel progress {
+  appearance: none;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 8px;
+  accent-color: var(--primary);
+}
+
+.setup-panel progress::-webkit-progress-bar {
+  background: var(--surface-soft);
+}
+
+.setup-panel progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 8px;
+}
+
+.setup-panel > [data-slot="button"] {
+  min-height: 46px;
+}
+
+.gate-card {
+  background: var(--tonal);
+  color: var(--tonal-ink);
+}
+
+.gate-card[data-state="allowed"] {
+  background: light-dark(#c5efdf, #144b3f);
+  color: light-dark(#094531, #c5f9e4);
+}
+
+.gate-card[data-state="locked"] {
+  background: light-dark(#ffdfd9, #5c302e);
+  color: light-dark(#6e251e, #ffded8);
+}
+
+.gate-card button {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+}
+
+.gate-footer {
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding-top: 12px;
+  margin-top: 16px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.gate-footer span + span {
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+
+.manager-tile {
+  display: grid;
+  text-align: left;
+  gap: 10px;
+  padding: clamp(14px, 4vw, 22px);
+}
+
+.manager-tile > span:first-child {
+  color: var(--muted-foreground);
+  gap: 7px;
+  font-size: 0.875rem;
+}
+
+.manager-tile svg:last-child:not(:first-child),
+.store-shortcut svg:last-child {
+  width: 16px;
+  height: 16px;
+}
+
+.tile-value {
+  font-size: 1.4rem;
+  font-weight: 550;
+}
+
+.tile-value small {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.manager-actions {
+  justify-content: space-between;
+  padding: 0 4px;
+  color: var(--primary);
+}
+
+.store-shortcut {
+  font-size: 0.9375rem;
+  text-align: left;
+  background: var(--surface-soft);
+  color: var(--primary);
+}
+
+.manager-nav {
+  display: flex;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  background: var(--nav-surface);
+  padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
+}
+
+.manager-nav button {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  font-weight: 500;
+  border-radius: 20px;
+}
+
+.manager-nav button span {
+  width: 62px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+}
+
+.manager-nav button[aria-current] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.manager-nav button[aria-current] span {
+  background: var(--tonal);
+  color: var(--tonal-ink);
+}
+
+.manager-nav button,
+.store-shortcut,
+button.manager-tile {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .manager-nav button:hover span,
+  .store-shortcut:hover,
+  button.manager-tile:hover {
+    background: var(--accent);
+  }
+}
+
+@media (min-width: 900px) {
+  .manager:has(.manager-nav) .manager-body {
+    width: min(100%, 884px);
+    padding-left: 120px;
+  }
+
+  .manager-nav {
+    inset: 80px auto auto max(16px, calc(50% - 430px));
+    padding: 14px 10px;
+    border-radius: 28px;
+    flex-direction: column;
+    gap: 20px;
+    background: var(--card);
+  }
+
+  .overview {
+    grid-template-columns: 1.3fr 1fr;
+    grid-template-rows: 1fr auto;
+  }
+
+  .gate-card {
+    grid-row: span 2;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gate-footer {
+    margin-top: auto;
+  }
+
+  .gate-card p {
+    margin-bottom: 16px;
+  }
+
+  .manager-tile {
+    padding: 16px;
+  }
+}
+
+[data-palette="green"] {
+  --primary: light-dark(#096853, #7fdcbd);
+}
+[data-palette="purple"] {
+  --primary: light-dark(#6d459c, #d6b4ff);
+}
+[data-palette="rose"] {
+  --primary: light-dark(#99395f, #ffafd0);
+}
+[data-palette="amber"] {
+  --primary: light-dark(#904a0a, #ffbd7a);
+}
+[data-palette="slate"] {
+  --primary: light-dark(#445361, #c0cad7);
+}
+[data-palette="blue"] {
+  --primary: light-dark(#185e87, #9dccf5);
+}
+
+:root[data-palette] {
+  --primary-foreground: light-dark(white, #101418);
+  --ring: var(--primary);
+  --background: color-mix(in srgb, var(--primary) 5%, light-dark(#fff, #0c0e11));
+  --card: color-mix(in srgb, var(--primary) 2%, light-dark(white, #1c1e21));
+  --nav-surface: color-mix(in srgb, var(--primary) 9%, var(--background));
+  --surface-soft: color-mix(in srgb, var(--primary) 9%, var(--card));
+  --tonal: color-mix(in srgb, var(--primary) 19%, var(--card));
+  --tonal-ink: color-mix(in srgb, var(--primary) 55%, var(--foreground));
+  --accent: var(--surface-soft);
+  --accent-foreground: var(--tonal-ink);
+}
+
+:root[data-layout="compact"] .manager {
+  --curve: 15px;
+  --card-pad: clamp(14px, 3.6vw, 18px);
+  --gutter: clamp(12px, 3.5vw, 22px);
+}
+
+[data-layout="compact"] .manager-panels,
+[data-layout="compact"] .overview {
+  gap: 10px;
+}
+
+[data-layout="compact"] .gate-card:not([data-state="locked"]) {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+[data-layout="compact"] .manager-tile {
+  gap: 4px;
+  padding: 14px;
+}
+
+[data-layout="compact"] .manager-card h2 {
+  font-size: 1rem;
+  font-weight: 550;
+}
+
+[data-layout="compact"] .manager-card [data-slot="button"],
+[data-layout="compact"] .manager-actions [data-slot="button"],
+[data-layout="compact"] .manager-card select,
+[data-layout="compact"] .manager-card [data-slot="input"] {
+  border-radius: 10px;
+}
+
+[data-layout="compact"] .setting-row {
+  padding-block: 10px;
+  gap: 4px;
+}
+
+[data-layout="compact"] .manager-nav {
+  background: var(--card);
+  box-shadow: 0 0 16px #0000000b;
+}
+
+[data-layout="compact"] .manager-nav button[aria-current],
+[data-layout="compact"] .manager-nav button[aria-current] span {
+  color: var(--primary);
+  background: transparent;
+}
+
+[data-layout="compact"] .manager-nav button[aria-current] svg {
+  fill: var(--tonal);
+  stroke-width: 2.5;
+}
+
+.appearance {
+  margin: auto;
+  width: min(410px, calc(100% - 24px));
+  max-height: calc(100dvh - 36px);
+  overscroll-behavior: contain;
+  color: var(--foreground);
+  background: var(--card);
+  padding: clamp(16px, 5vw, 26px);
+  border-radius: var(--curve);
+  box-shadow: 0 18px 72px #0002;
+}
+
+.appearance::backdrop {
+  background: #080e1b66;
+}
+
+html:has(.appearance[open]) {
+  overflow: hidden;
+}
+
+.appearance legend {
+  font-size: 0.875rem;
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+
+.appearance-options,
+.color-options {
+  display: flex;
+  gap: 6px;
+}
+
+.appearance label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-height: 44px;
+  position: relative;
+  font-size: 0.875rem;
+  border-radius: var(--curve);
+}
+
+.appearance label:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.appearance input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.appearance-options label {
+  background: var(--background);
+}
+
+.appearance-options label:has(:checked) {
+  background: var(--tonal);
+  color: var(--tonal-ink);
+  font-weight: 600;
+}
+
+.color-options label {
+  flex-direction: column;
+  font-size: 0.75rem;
+  padding-block: 5px;
+}
+
+.color-options span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.color-options label:has(:checked) span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 369px) {
+  .update-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

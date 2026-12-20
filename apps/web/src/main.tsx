@@ -1,4 +1,5 @@
 import "@claude-privacy/ui/globals.css";
+import "./manager.css";
 import { RouterProvider, createHashHistory } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

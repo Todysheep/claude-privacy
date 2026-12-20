@@ -48,6 +48,7 @@
     "battery": true,
     "root": true,
     "packages": true,
+    "allowPlayStore": false,
     "screen": true,
     "sentryScreenshot": true,
     "sentryHierarchy": true,
