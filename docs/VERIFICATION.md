@@ -2,6 +2,16 @@
 
 本文件保留各版本的验证结果和早期修复依据。当前使用说明见 [README](../README.md)，版本变化见[更新记录](../CHANGELOG.zh.md)。
 
+## v0.2.5 与 Claude 1.261218.19
+
+Hook 26 和 27 均通过 Claude 1.261215.19 与 1.261218.19 的默认配置静态检查。Hook 27 的 debug 和 release 各 35 项 JVM 测试通过，无跳过。另将 1.261205.13、1.261210.19 和 1.261211.19 分别与新版配对，运行 debug 接口测试，均通过。详见[样本对比](APK-1.261218.19.md)和本地 `artifacts/claude-26121819-*-contracts.xml`、`artifacts/claude-26121819-pair-*.xml`。
+
+设置预览测试先复现缺少 1.261218.19，再通过默认设置和恢复备份两组检查。加入第四个版本后，桌面端的 Play Integrity 提示末行只剩一个字和句号。调整换行后，Chromium 在 375、575、577、639、641 和 1440 px 下均无水平溢出，版本号完整。在 375 和 1440 px 下操作了 Sift 开关、Play Integrity 的取消与确认，重载后选择保持正确。结果见 `artifacts/claude-26121819-browser-final.txt`。
+
+`vp run ready` 通过格式、lint、类型检查、18 项前端单测、8 项 Chromium 端到端测试和生产构建。模块 versionCode 33，Hook versionCode 27。核对了更新清单、ZIP 内全部 22 个文件、默认开关、Hook 的不可调试标记、[固定发布签名](SIGNING.md)和导入提示使用的版本资源。独立 APK 与 ZIP 内的 Hook 字节一致。结果见 `artifacts/claude-26121819-zip-check.txt`。
+
+Hook 健康检查、诊断日志和 WebView 脚本通过。Windows 环境缺少 Linux 防火墙租约脚本所需的运行条件。本次未在真机或 Duet 上复测，LSPosed 注入、原生导入提示、联网和后台恢复仍待实测。手机浏览器与小组件的说明仅据清单和字符串资源整理。
+
 ## v0.2.4 与 Claude 1.261215.19
 
 修改前，Hook 25 已通过 Claude 1.261211.19 和 1.261215.19 的默认配置静态检查。两份样本的权限、组件、小组件授权提示和 Wi-Fi 调用变化见[样本对比](APK-1.261215.19.md)。版本列表只用于提示，接口识别仍按 APK 内容进行。

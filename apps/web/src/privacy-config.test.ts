@@ -51,6 +51,7 @@ test("the preview warns about incompatible Claude settings even after restoring 
       expect(preview).toContain("1.261210.19");
       expect(preview).toContain("1.261211.19");
       expect(preview).toContain("1.261215.19");
+      expect(preview).toContain("1.261218.19");
     }
   }
   expect(spoofPreview("playIntegrity", restored)).toContain("锁定");

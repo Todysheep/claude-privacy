@@ -37,7 +37,7 @@ export interface GateStatus {
   revision?: number;
 }
 
-export const requiredHookVersion = 26;
+export const requiredHookVersion = 27;
 
 export async function readCollectionReport(clear = false): Promise<CollectionReport> {
   if (import.meta.env.DEV && !("ksu" in globalThis))

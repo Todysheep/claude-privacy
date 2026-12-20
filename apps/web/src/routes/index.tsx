@@ -759,7 +759,7 @@ function HomePage() {
                   />
                 </div>
                 <div className="flex min-w-0 items-start justify-between gap-2">
-                  <p className="text-muted-foreground min-w-0 text-sm wrap-anywhere">
+                  <p className="text-muted-foreground min-w-0 text-sm text-balance wrap-anywhere">
                     {spoofPreview(key, config, systemRelease || "<系统版本>")}
                   </p>
                   {editable && (
