@@ -1,0 +1,115 @@
+.location-trigger[data-slot="button"] {
+  min-height: 48px;
+  padding-inline: 16px;
+  justify-content: flex-start;
+  gap: 9px;
+  background: var(--surface-soft);
+  color: var(--primary);
+}
+
+html:has(.location-dialog[open]) {
+  overflow: hidden;
+}
+
+.location-dialog {
+  width: min(620px, calc(100% - 20px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(14px, 4vw, 22px);
+  margin: auto;
+  border-radius: var(--curve);
+  color: var(--foreground);
+  background: var(--card);
+  overscroll-behavior: contain;
+}
+
+.location-dialog::backdrop {
+  background: #0c172c73;
+}
+
+.location-dialog select {
+  width: 100%;
+}
+
+.atlas-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+
+.atlas-map.leaflet-container {
+  height: clamp(185px, 40dvh, 390px);
+  background: #acd6ed;
+  cursor: crosshair;
+  font-family: inherit;
+}
+
+.atlas-frame small {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  padding: 2px 6px;
+  border-top-left-radius: 6px;
+  background: #ffffffd9;
+  color: #30455b;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.atlas-map .atlas-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  color: #29414c;
+  text-shadow:
+    0 0 3px white,
+    0 0 3px white,
+    0 0 3px white;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.atlas-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atlas-label::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #426073;
+  border: 1px solid white;
+}
+
+.atlas-map .atlas-pin {
+  pointer-events: none;
+}
+
+.atlas-pin::before,
+.atlas-pin::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #c63935;
+  border-radius: 50% 50% 50% 0;
+  border: 2px solid white;
+  transform: rotate(-45deg);
+  box-shadow: 0 2px 6px #15233545;
+}
+.atlas-pin::after {
+  inset: 8px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+.atlas-map .leaflet-bar a {
+  color: #193958;
+  background: white;
+}

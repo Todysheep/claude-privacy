@@ -4,7 +4,11 @@
 
 **支持 `com.anthropic.claude` 与 `com.anthropic.aibo`** · 已对 Claude **1.261113.19 / 1.261117.19 / 1.261120.19 / 1.261124.19 / 1.261127.19 / 1.261201.19 / 1.261205.13 / 1.261210.19 / 1.261211.19 / 1.261215.19 / 1.261218.19** 和 Claude Duet **1.261125.9** 完成 APK 接口静态检查。
 
-**v0.2.7 / Hook 29** 新增 Google Play 商店查询例外和管理器面板。首页的「Google Play 商店」可直接跳到相关设置。点右上角调色板选择圆润或轻简样式、六种主题色及明暗模式。外观自动保存在当前 WebUI，不随模块配置导出。
+**v0.2.8 / Hook 29** 新增离线地图选点和国家、城市两栏选择器。手机输入时底栏暂时隐藏，退出输入后恢复。点右上角调色板选择圆润或轻简样式、六种主题色及明暗模式。外观自动保存在当前 WebUI，不随模块配置导出。
+
+**地图选点**　在「保护 → 模拟定位 → 地图选点」中先选国家或地区，再选城市，例如「美国 → 纽约」。可用中文或英文筛选城市，也可在地图上拖动、缩放后轻点选取坐标。点击「使用此位置」会开启草稿中的模拟定位，允许继续微调经纬度。点击「保存 Claude 保护」后重启 Claude。取消选点会保留原草稿。选点只更新位置，需要一并调整时区和语言时请使用「地区预设」。
+
+底图与城市目录采用 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 数据，随 ZIP 提供，不请求真实位置或在线地图。底图供城市和区域级选点，未包含街道、建筑或门牌。搜索范围为所选地区的内置城市与城镇。详见[地图数据及验证记录](docs/VERIFICATION.md)。
 
 **允许识别商店**　更新 Hook 后，在「设备 → 设备与网络」保持「应用存在性」开启，打开「允许识别 Google Play 商店」，强制停止并重新打开目标应用。该例外默认关闭，旧配置与旧备份保持原行为。开启后，Android 处理对 `com.android.vending` 的直接包信息查询。1Password、健康数据共享和 Google 地图仍受原规则保护。此选项由 Claude 和 Duet 共用，不改变应用列表限制、Play Integrity 或登录授权。
 
@@ -80,7 +84,7 @@
 
 1. 在模块设置中点击 **检查更新**，或从 [Releases](https://github.com/chxcodepro/claude-privacy/releases) 下载开发版 ZIP。
 2. 在 SukiSU Ultra 中覆盖安装模块并重启。
-3. 安装 v0.2.7 后，回到模块设置，按提示点击 **更新 Hook**，升级到 `versionCode` **29**。使用 Duet 时在 LSPosed 中补勾其作用域。首次从 debug 签名切换到固定发布签名时，先导出配置，再卸载并重装后壳，重新授予 Root 并启用 LSPosed 作用域，详见[签名迁移](docs/SIGNING.md)。
+3. v0.2.8 沿用 **Hook 29**。如已安装该版本，无需重复安装后壳。使用旧版 Hook 时，回到模块设置，按提示点击 **更新 Hook**。使用 Duet 时在 LSPosed 中补勾其作用域。首次从 debug 签名切换到固定发布签名时，先导出配置，再卸载并重装后壳，重新授予 Root 并启用 LSPosed 作用域，详见[签名迁移](docs/SIGNING.md)。
 4. 使用 Claude 1.261218.19、1.261215.19、1.261211.19 或 1.261210.19 时，在「诊断与第三方」确认 **Sift 指纹开启、阻止 Play Integrity 关闭**。强制停止已运行的目标应用，再重新打开并完成核验。
 
 升级保留白名单和替身设置，配置文件位于 `/data/adb/claude_privacy/config.json`。使用相同发布签名的后续版本可覆盖安装后壳，保留其应用数据；更新后可复查 Root 授权和 LSPosed 作用域。
@@ -163,7 +167,7 @@ vp install
 ./scripts/package.ps1
 ```
 
-构建生成的 `artifacts/claude-privacy-0.2.7-dev.zip` 包含 WebUI、Hook APK 和模块脚本。打包脚本仅使用已签名、不可调试的 release Hook APK，签名前校验固定公开证书，缺少私钥或证书不匹配时构建失败。仅开发调试时可在 `hook` 目录运行 `./gradlew.bat :app:assembleDebug`，不需要发布密钥。
+构建生成的 `artifacts/claude-privacy-0.2.8-dev.zip` 包含 WebUI、Hook APK 和模块脚本。打包脚本仅使用已签名、不可调试的 release Hook APK，签名前校验固定公开证书，缺少私钥或证书不匹配时构建失败。仅开发调试时可在 `hook` 目录运行 `./gradlew.bat :app:assembleDebug`，不需要发布密钥。
 
 ### 项目结构
 
